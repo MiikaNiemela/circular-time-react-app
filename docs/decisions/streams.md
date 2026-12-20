@@ -60,7 +60,7 @@ model StreamSource {
 - **Sub-lanes** (owner decision, option b):
   - **Which events:** in the day view, day-long events (`isDayLong`) are removed first, since they're on the arch, so they don't add lanes.
   - **Assignment:** `assignLanes(intervals)` is a pure, greedy interval partitioning. Events are sorted by start, then by longer end first, then by key, and each takes the first lane whose last event has ended. The number of lanes equals the maximum number of simultaneous events, and no event is dropped.
-  - **Drawing:** ring widths are dynamic within the annulus between the centre clock and the outer time ring. Overlapping sub-lanes widen a stream's band — expanding both outward toward the outer time ring and inward toward the centre — and all lanes scale proportionally when the total span would exceed the annulus. Lane 0 carries the free and unknown gaps; the other lanes draw only events. `MultiCircle` is unchanged, because each lane is a `RingConfig`.
+  - **Drawing:** ring widths are dynamic within the annulus between the centre clock and the outer time ring, starting at 24 units for a single circle and narrowing smoothly as the total number of circles grows. Sub-lanes within a stream sit flush with no margin between them, widening the stream's band both outward toward the outer time ring and inward toward the centre, and scaling proportionally when many circles stack. Lane 0 carries the free and unknown gaps; the other lanes draw only events. `MultiCircle` is unchanged, because each lane is a `RingConfig`.
 - **The agenda dot** uses the stream colour.
 
 ## Interfaces
