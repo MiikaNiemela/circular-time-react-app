@@ -44,6 +44,13 @@ export const label = style({
   },
 });
 
+export const meta = style({
+  fontFamily: vars.font.mono,
+  fontSize: "0.75rem",
+  color: vars.color.textMuted,
+  flexShrink: 0,
+});
+
 export const toggleLabel = style({
   position: "relative",
   display: "inline-block",
@@ -87,7 +94,7 @@ export const toggleSlider = style({
       transform: "translateX(16px)",
       background: vars.color.onAccent,
     },
-    "input:disabled + &": {
+    "input[aria-disabled='true'] + &": {
       opacity: 0.4,
       cursor: "not-allowed",
     },

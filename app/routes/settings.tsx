@@ -1,10 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Link, redirect } from "react-router";
 import type { Route } from "./+types/settings";
 import { isProduction } from "../lib/buildConfig";
 import { DarkModeToggle } from "../components/DarkModeToggle";
 import { OAuthStartForm } from "../components/OAuthStartForm";
-import { CalendarVisibilityStore } from "../data";
 import {
   page,
   topBar,
@@ -21,9 +20,6 @@ import {
   calendarActions,
   connectButton,
   disconnectButton,
-  toggleLabel,
-  toggleInput,
-  toggleSlider,
 } from "./settings.css";
 
 export function meta() {
@@ -62,28 +58,18 @@ interface CalendarProvider {
   name: string;
   icon: string;
   connected: boolean;
-  enabled: boolean;
 }
 
 const INITIAL_PROVIDERS: CalendarProvider[] = [
-  { id: "google", name: "Google Calendar", icon: "📅", connected: false, enabled: false },
-  { id: "outlook", name: "Outlook / Microsoft 365", icon: "📆", connected: false, enabled: false },
-  { id: "ical", name: "iCal / CalDAV", icon: "🗓", connected: false, enabled: false },
+  { id: "google", name: "Google Calendar", icon: "📅", connected: false },
+  { id: "outlook", name: "Outlook / Microsoft 365", icon: "📆", connected: false },
+  { id: "ical", name: "iCal / CalDAV", icon: "🗓", connected: false },
 ];
 
-/**
- * Server-side connection state. Without a visibility store every connected
- * calendar is shown, which is also what the server renders; the browser's
- * stored visibility is merged in after hydration.
- */
-function resolveProviders(
-  connectedProviders: readonly string[],
-  visibility?: CalendarVisibilityStore
-): CalendarProvider[] {
+/** Resolves server-side calendar connection state for each provider row. */
+function resolveProviders(connectedProviders: readonly string[]): CalendarProvider[] {
   return INITIAL_PROVIDERS.map((p) =>
-    connectedProviders.includes(p.id)
-      ? { ...p, connected: true, enabled: visibility?.isVisible(p.id) ?? true }
-      : p
+    connectedProviders.includes(p.id) ? { ...p, connected: true } : p
   );
 }
 
@@ -96,24 +82,6 @@ export default function Settings({ loaderData }: Partial<Route.ComponentProps> =
   const [providers, setProviders] = useState<CalendarProvider[]>(() =>
     resolveProviders(connectedProviders ?? [])
   );
-
-  // Connection state comes from the server; visibility is a browser preference,
-  // so it is applied after hydration to keep the server and client renders equal.
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- SSR-safe localStorage merge after hydration
-    setProviders(resolveProviders(connectedProviders ?? [], new CalendarVisibilityStore()));
-  }, [connectedProviders]);
-
-  function toggleEnabled(id: string) {
-    setProviders((ps) =>
-      ps.map((p) => {
-        if (p.id !== id) return p;
-        const enabled = !p.enabled;
-        new CalendarVisibilityStore().setVisible(id, enabled);
-        return { ...p, enabled };
-      })
-    );
-  }
 
   async function removeSignInIdentity(id: string, name: string) {
     let response: Response;
@@ -157,9 +125,7 @@ export default function Settings({ loaderData }: Partial<Route.ComponentProps> =
     }
 
     // The server removed the connection, its stored credentials, and its cached events.
-    setProviders((ps) =>
-      ps.map((p) => (p.id === id ? { ...p, connected: false, enabled: false } : p))
-    );
+    setProviders((ps) => ps.map((p) => (p.id === id ? { ...p, connected: false } : p)));
   }
 
   return (
@@ -238,34 +204,19 @@ export default function Settings({ loaderData }: Partial<Route.ComponentProps> =
               </div>
               <div className={calendarActions}>
                 {provider.connected ? (
-                  <>
-                    <label className={toggleLabel}>
-                      <input
-                        type="checkbox"
-                        className={toggleInput}
-                        checked={provider.enabled}
-                        onChange={() => toggleEnabled(provider.id)}
-                        aria-label={`Enable ${provider.name}`}
-                      />
-                      <span className={toggleSlider} />
-                    </label>
-                    <button
-                      type="button"
-                      className={disconnectButton}
-                      onClick={() => disconnect(provider.id)}
-                    >
-                      Disconnect
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    className={disconnectButton}
+                    onClick={() => disconnect(provider.id)}
+                  >
+                    Disconnect
+                  </button>
                 ) : provider.id === "google" || provider.id === "outlook" ? (
                   <OAuthStartForm
                     className={connectButton}
                     provider={provider.id}
                     intent="connect-calendar"
                     label={`Connect ${provider.name}`}
-                    // A freshly-connected calendar starts visible, even if it
-                    // was hidden before a previous disconnect.
-                    onSubmit={() => new CalendarVisibilityStore().setVisible(provider.id, true)}
                   >
                     Connect
                   </OAuthStartForm>

@@ -234,8 +234,7 @@ const allHidden = blankStateStories(
     failedCalendars: [],
     streams: [{ ...GOOGLE_STREAM, visible: false }],
   },
-  /All your calendars are hidden/,
-  { role: "link", name: "Choose calendars to show" }
+  /All your streams are hidden/
 );
 const reconnect = blankStateStories(
   {

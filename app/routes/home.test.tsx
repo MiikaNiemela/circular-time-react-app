@@ -186,7 +186,7 @@ describe("Home route — rendering", () => {
       streams: [{ ...GOOGLE_STREAM, visible: false }],
     });
     render(<HomeStub initialEntries={["/"]} />);
-    expect(await screen.findByText("All your calendars are hidden.")).toBeTruthy();
+    expect(await screen.findByText(/All your streams are hidden/)).toBeTruthy();
     // The hidden stream stays listed in the legend so it can be turned back on.
     expect(
       (screen.getByRole("switch", { name: "Show Google Calendar" }) as HTMLInputElement).checked
@@ -209,34 +209,44 @@ describe("Home route — rendering", () => {
     expect(await screen.findByText("No events in this period.")).toBeTruthy();
   });
 
-  it("toggles stream visibility through POST /streams and reverts when the request fails", async () => {
+  it("toggles stream visibility through POST /streams without reloading calendars, and rolls back failed toggles to the confirmed state", async () => {
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(Response.json({ ok: true }))
       .mockResolvedValueOnce(Response.json({ error: "Failed" }, { status: 503 }));
+    const loaderSpy = vi.fn(() => ({
+      ...DEFAULT_LOADER_DATA,
+      serverCalendars: [
+        {
+          calendarId: "google",
+          connectionId: "connection-1",
+          events: [GOOGLE_EVENT],
+          fetchedRange: { start: "2026-06-20T00:00:00.000Z", end: "2026-06-21T00:00:00.000Z" },
+        },
+      ],
+      streams: [
+        { ...GOOGLE_STREAM, color: "teal" as const, calendarConnectionIds: ["connection-1"] },
+      ],
+    }));
+    const HomeStub = createRoutesStub([
+      { path: "/", Component: Home, loader: loaderSpy },
+      { path: "/sign-in", Component: SignInStub },
+      { path: "/settings", Component: () => <div>Settings</div> },
+    ]);
     try {
-      const HomeStub = makeStub({
-        ...DEFAULT_LOADER_DATA,
-        serverCalendars: [
-          {
-            calendarId: "google",
-            connectionId: "connection-1",
-            events: [GOOGLE_EVENT],
-            fetchedRange: { start: "2026-06-20T00:00:00.000Z", end: "2026-06-21T00:00:00.000Z" },
-          },
-        ],
-        streams: [{ ...GOOGLE_STREAM, color: "teal", calendarConnectionIds: ["connection-1"] }],
-      });
       render(<HomeStub initialEntries={["/?ref=2026-06-20"]} />);
 
       const toggle = (await screen.findByRole("switch", {
         name: "Show Google Calendar",
       })) as HTMLInputElement;
       expect(toggle.checked).toBe(true);
-      expect(screen.getByRole("button", { name: "Ring 1 segment 2" }).getAttribute("stroke")).toBe(
-        vars.streamColor.teal
-      );
+      expect(loaderSpy).toHaveBeenCalledTimes(1);
+      // Viewport stays fixed at 280 even with time-lapse hidden.
+      const slice = screen.getByRole("button", { name: "Ring 1 segment 2" });
+      expect(slice.closest("svg")?.getAttribute("viewBox")).toBe("0 0 280 280");
+      expect(slice.getAttribute("stroke")).toBe(vars.streamColor.teal);
 
+      // 1st toggle succeeds: hides the stream without triggering a full calendar reload.
       await act(async () => {
         fireEvent.click(toggle);
       });
@@ -251,13 +261,14 @@ describe("Home route — rendering", () => {
       );
       expect(toggle.checked).toBe(false);
       expect(screen.queryByRole("button", { name: /^Ring \d+ segment/ })).toBeNull();
+      expect(loaderSpy).toHaveBeenCalledTimes(1);
 
-      // Failing toggle snaps back to the server's stream state.
+      // 2nd toggle fails: reverts to the confirmed `false` state (NOT the stale initial `true`).
       await act(async () => {
         fireEvent.click(toggle);
       });
       await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
-      await vi.waitFor(() => expect(toggle.checked).toBe(true));
+      await vi.waitFor(() => expect(toggle.checked).toBe(false));
     } finally {
       fetchSpy.mockRestore();
     }
@@ -349,11 +360,17 @@ describe("Home route — local day and current time", () => {
     );
     fireEvent.click(row);
     const fromRow = screen.getByRole("dialog", { name: "Design review" });
+    expect(within(fromRow).getByTestId("event-swatch").style.background).toBe(
+      vars.streamColor.violet
+    );
     fireEvent.click(within(fromRow).getByRole("button", { name: /close/i }));
     expect(screen.queryByRole("dialog")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /Ring 1 segment 2/ }));
-    expect(screen.getByRole("dialog", { name: "Design review" })).toBeTruthy();
+    const fromSlice = screen.getByRole("dialog", { name: "Design review" });
+    expect(within(fromSlice).getByTestId("event-swatch").style.background).toBe(
+      vars.streamColor.violet
+    );
   });
 
   it("shows the day's all-day events on the arch and as chips, not on the ring", async () => {
