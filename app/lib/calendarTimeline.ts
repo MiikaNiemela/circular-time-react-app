@@ -57,6 +57,8 @@ const MAX_LANE_WIDTH = 24;
 const LANE_TAPER_STEP = 0.25;
 /** Radial breathing room between separate streams (sub-lanes sit flush at 0). */
 const STREAM_GAP = 5;
+/** Maximum inter-stream gap as a fraction of lane width when many streams stack. */
+const STREAM_GAP_RATIO = 0.3;
 /** Share of unused radial slack placed outside the outermost stream ring. */
 const OUTER_SLACK_RATIO = 0.15;
 
@@ -226,17 +228,36 @@ export function streamRings(
   });
 
   const totalLanes = prepared.reduce((sum, p) => sum + p.laneCount, 0);
-  const rawGaps = (prepared.length - 1) * STREAM_GAP;
-  // Never let gaps consume more than a quarter of the radial span when many streams stack.
-  const gapScale = rawGaps > MAX_RADIAL_SPAN * 0.25 ? (MAX_RADIAL_SPAN * 0.25) / rawGaps : 1;
-  const streamGap = STREAM_GAP * gapScale;
-  const totalGaps = rawGaps * gapScale;
+  const gapCount = prepared.length - 1;
 
   // Each added circle narrows individual lane width smoothly from MAX_LANE_WIDTH,
   // while still widening the combined band until all lanes fill the annulus.
+  // Inter-stream gaps stay proportional to lane width (at most STREAM_GAP) so
+  // crowded multi-stream layouts keep legible rings; single-stream sub-lanes
+  // have no gaps at all and therefore stay wider.
   const taperedWidth = MAX_LANE_WIDTH / (1 + LANE_TAPER_STEP * (totalLanes - 1));
-  const laneWidth = Math.min(taperedWidth, (MAX_RADIAL_SPAN - totalGaps) / totalLanes);
-  const totalThickness = totalLanes * laneWidth + totalGaps;
+  let laneWidth: number;
+  let streamGap: number;
+  if (gapCount === 0) {
+    streamGap = 0;
+    laneWidth = Math.min(taperedWidth, MAX_RADIAL_SPAN / totalLanes);
+  } else {
+    const fixedGapWidth = Math.min(
+      taperedWidth,
+      (MAX_RADIAL_SPAN - gapCount * STREAM_GAP) / totalLanes
+    );
+    if (STREAM_GAP <= fixedGapWidth * STREAM_GAP_RATIO) {
+      laneWidth = fixedGapWidth;
+      streamGap = STREAM_GAP;
+    } else {
+      laneWidth = Math.min(
+        taperedWidth,
+        MAX_RADIAL_SPAN / (totalLanes + gapCount * STREAM_GAP_RATIO)
+      );
+      streamGap = Math.min(STREAM_GAP, laneWidth * STREAM_GAP_RATIO);
+    }
+  }
+  const totalThickness = totalLanes * laneWidth + gapCount * streamGap;
   const slack = Math.max(0, MAX_RADIAL_SPAN - totalThickness);
 
   // Place most of the slack around the centre clock, and a small share outside,

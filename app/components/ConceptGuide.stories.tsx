@@ -221,8 +221,8 @@ function ConceptsOverview() {
   );
 }
 
-/** Builds `count` distinct single-lane streams for visually comparing circle-width narrowing. */
-function scalingCase(count: number) {
+/** Builds `count` distinct single-lane streams (strictly non-overlapping events per stream). */
+function distinctStreamsCase(count: number) {
   const streams: Stream[] = Array.from({ length: count }, (_, i) => ({
     id: `s${i}`,
     name: `Stream ${i + 1}`,
@@ -230,20 +230,53 @@ function scalingCase(count: number) {
     visible: true,
     calendarConnectionIds: [`c${i}`],
   }));
-  const calendars: CalendarEventData[] = Array.from({ length: count }, (_, i) => ({
-    calendarId: `c${i}`,
-    fetchedRange: DAY_WINDOW,
-    events: [
-      { id: `e${i}a`, calendarId: `c${i}`, title: "Morning", start: at(8 + i), end: at(11 + i) },
-      {
-        id: `e${i}b`,
-        calendarId: `c${i}`,
-        title: "Afternoon",
-        start: at(15),
-        end: at(17 + (i % 3)),
-      },
-    ],
+  const calendars: CalendarEventData[] = Array.from({ length: count }, (_, i) => {
+    const morningStart = 7 + (i % 4);
+    const afternoonStart = 15 + (i % 3);
+    return {
+      calendarId: `c${i}`,
+      fetchedRange: DAY_WINDOW,
+      events: [
+        {
+          id: `e${i}a`,
+          calendarId: `c${i}`,
+          title: "Morning",
+          start: at(morningStart),
+          end: at(morningStart + 2),
+        },
+        {
+          id: `e${i}b`,
+          calendarId: `c${i}`,
+          title: "Afternoon",
+          start: at(afternoonStart),
+          end: at(afternoonStart + 2),
+        },
+      ],
+    };
+  });
+  const eventRings = streamRings(streams, calendars, "day", DAY);
+  return {
+    rings: [...slicesForViewOuterRing("day", DAY), ...eventRings],
+    lineWidth: eventRings[0]?.lineWidth ?? 0,
+  };
+}
+
+/** Builds 1 stream with `count` simultaneous overlapping events (flush sub-lanes, zero gaps). */
+function overlappingSubLanesCase(count: number) {
+  const streams: Stream[] = [
+    { id: "work", name: "Work", color: "blue", visible: true, calendarConnectionIds: ["google"] },
+  ];
+  const events: CalendarEvent[] = Array.from({ length: count }, (_, i) => ({
+    id: `o${i}`,
+    calendarId: "google",
+    title: `Event ${i + 1}`,
+    // Staggered start/end around 9–15 so every lane steps clearly across the overlap.
+    start: at(8 + Math.floor(i / 2), (i % 2) * 30),
+    end: at(15 - Math.floor(i / 3), 0),
   }));
+  const calendars: CalendarEventData[] = [
+    { calendarId: "google", fetchedRange: DAY_WINDOW, events },
+  ];
   const eventRings = streamRings(streams, calendars, "day", DAY);
   return {
     rings: [...slicesForViewOuterRing("day", DAY), ...eventRings],
@@ -253,41 +286,70 @@ function scalingCase(count: number) {
 
 function RingWidthScalingPreview() {
   const counts = [1, 2, 3, 4, 6, 8] as const;
+  const centerLabel = {
+    primary: "14:20",
+    secondary: "Tue 23 Jun",
+    color: vars.color.text,
+    secondaryColor: vars.color.textMuted,
+    haloColor: vars.color.background,
+    fontFamily: vars.font.mono,
+  };
+
   return (
     <div className={page}>
       <header>
         <h1 className={heading}>Circle width scaling across 1–8 rings</h1>
         <p className={lead}>
-          Each circle starts at <code>24</code> SVG units (1.5× the 16-unit baseline) and narrows
-          smoothly as more concentric streams or sub-lanes are added, keeping the centre clock and
-          outer time ring clear.
+          Each circle starts at <code>24</code> SVG units (1.5× the 16-unit baseline) and narrows as
+          more concentric circles are added. Separate streams keep a proportional gap between their
+          bands, while overlapping sub-lanes within one stream sit flush with no margin — so
+          overlapping events stay noticeably wider.
         </p>
       </header>
-      <div className={diagramRow}>
-        {counts.map((count) => {
-          const { rings, lineWidth } = scalingCase(count);
-          return (
-            <figure key={count} className={figure} data-testid={`scale-${count}`}>
-              <MultiCircle
-                rings={rings}
-                labelFontFamily={vars.font.mono}
-                centerLabel={{
-                  primary: "14:20",
-                  secondary: "Tue 23 Jun",
-                  color: vars.color.text,
-                  secondaryColor: vars.color.textMuted,
-                  haloColor: vars.color.background,
-                  fontFamily: vars.font.mono,
-                }}
-              />
-              <figcaption className={caption}>
-                {count === 1 ? "1 circle" : `${count} circles`}
-              </figcaption>
-              <span className={monoMeta}>lineWidth = {lineWidth.toFixed(1)}</span>
-            </figure>
-          );
-        })}
-      </div>
+
+      <section>
+        <h2 className={subheading}>Distinct streams (with inter-stream gaps)</h2>
+        <div className={diagramRow}>
+          {counts.map((count) => {
+            const { rings, lineWidth } = distinctStreamsCase(count);
+            return (
+              <figure key={count} className={figure} data-testid={`streams-${count}`}>
+                <MultiCircle
+                  rings={rings}
+                  labelFontFamily={vars.font.mono}
+                  centerLabel={centerLabel}
+                />
+                <figcaption className={caption}>
+                  {count === 1 ? "1 stream" : `${count} streams`}
+                </figcaption>
+                <span className={monoMeta}>lineWidth = {lineWidth.toFixed(1)}</span>
+              </figure>
+            );
+          })}
+        </div>
+      </section>
+
+      <section>
+        <h2 className={subheading}>Overlapping sub-lanes in 1 stream (flush, no margins)</h2>
+        <div className={diagramRow}>
+          {counts.map((count) => {
+            const { rings, lineWidth } = overlappingSubLanesCase(count);
+            return (
+              <figure key={count} className={figure} data-testid={`sublanes-${count}`}>
+                <MultiCircle
+                  rings={rings}
+                  labelFontFamily={vars.font.mono}
+                  centerLabel={centerLabel}
+                />
+                <figcaption className={caption}>
+                  {count === 1 ? "1 event" : `${count} overlapping`}
+                </figcaption>
+                <span className={monoMeta}>lineWidth = {lineWidth.toFixed(1)}</span>
+              </figure>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }
@@ -313,13 +375,14 @@ export const Overview: Story = {
   },
 };
 
-/** Visual evaluation of ring width narrowing from max width (24) across 1, 2, 3, 4, 6, and 8 circles. */
+/** Visual evaluation of ring width narrowing for 1–8 distinct streams vs 1–8 flush sub-lanes. */
 export const RingWidthScaling: Story = {
   render: () => <RingWidthScalingPreview />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     for (const count of [1, 2, 3, 4, 6, 8]) {
-      await expect(canvas.getByTestId(`scale-${count}`)).toBeVisible();
+      await expect(canvas.getByTestId(`streams-${count}`)).toBeVisible();
+      await expect(canvas.getByTestId(`sublanes-${count}`)).toBeVisible();
     }
   },
 };
