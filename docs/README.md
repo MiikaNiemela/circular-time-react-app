@@ -8,6 +8,7 @@ Reference documents describe the application as it exists today and change with 
 
 | Document | Read this when you want to… |
 |---|---|
+| [concepts.md](concepts.md) | Understand streams, events, sub-lanes, slices, and how they map to UI components. |
 | [features.md](features.md) | Know what the app does and its feature status. |
 | [architecture.md](architecture.md) | Understand the web app's layers, components, and data flow. |
 | [runtime-stack.md](runtime-stack.md) | See which code runs in the browser, on the server, and against external services. |

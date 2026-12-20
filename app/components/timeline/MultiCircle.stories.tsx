@@ -105,19 +105,19 @@ export const DayAndWeek: Story = {
     rings: [
       {
         slices: [
-          { color: "#6366f1", degrees: 120 }, // 8 h sleep
-          { color: "#f59e0b", degrees: 30 }, // 2 h morning
-          { color: "#2563eb", degrees: 135 }, // 9 h work
-          { color: "#10b981", degrees: 75 }, // 5 h free
+          { color: "#6366f1", degrees: 120, visible: true }, // 8 h sleep
+          { color: "#f59e0b", degrees: 30, visible: true }, // 2 h morning
+          { color: "#2563eb", degrees: 135, visible: true }, // 9 h work
+          { color: "#10b981", degrees: 75, visible: true }, // 5 h free
         ],
         lineWidth: 24,
         size: 240,
       },
       {
         slices: [
-          { color: "#2563eb", degrees: 180 }, // Mon–Wed worked
-          { color: "#10b981", degrees: 90 }, // Thu–Fri partial
-          { color: "#e5e7eb", degrees: 90 }, // weekend
+          { color: "#2563eb", degrees: 180, visible: true }, // Mon–Wed worked
+          { color: "#10b981", degrees: 90, visible: true }, // Thu–Fri partial
+          { color: "#e5e7eb", degrees: 90, visible: true }, // weekend
         ],
         lineWidth: 16,
         size: 160,
@@ -132,50 +132,24 @@ export const ThreeRings: Story = {
     rings: [
       {
         slices: [
-          {
-            color: "#6366f1",
-            degrees: 120,
-          },
-          {
-            color: "#2563eb",
-            degrees: 135,
-          },
-          {
-            color: "#10b981",
-            degrees: 75,
-          },
-          {
-            color: "#f59e0b",
-            degrees: 30,
-          },
+          { color: "#6366f1", degrees: 120, visible: true },
+          { color: "#2563eb", degrees: 135, visible: true },
+          { color: "#10b981", degrees: 75, visible: true },
+          { color: "#f59e0b", degrees: 30, visible: true },
         ],
-
         lineWidth: 25,
         size: 280,
       },
       {
         slices: [
-          {
-            color: "#2563eb",
-            degrees: 200,
-          },
-          {
-            color: "#e5e7eb",
-            degrees: 160,
-          },
+          { color: "#2563eb", degrees: 200, visible: true },
+          { color: "#e5e7eb", degrees: 160, visible: true },
         ],
-
         lineWidth: 26,
         size: 220,
       },
       {
-        slices: [
-          {
-            color: "#10b981",
-            degrees: 360,
-          },
-        ],
-
+        slices: [{ color: "#10b981", degrees: 360, visible: true }],
         lineWidth: 2,
         size: 155,
       },
@@ -188,7 +162,7 @@ export const SingleRing: Story = {
   args: {
     rings: [
       {
-        slices: [{ color: "#2563eb", degrees: 360 }],
+        slices: [{ color: "#2563eb", degrees: 360, visible: true }],
         lineWidth: 20,
         size: 200,
       },
@@ -388,17 +362,17 @@ export const Responsive: Story = {
     rings: [
       {
         slices: [
-          { color: "#6366f1", degrees: 120 },
-          { color: "#2563eb", degrees: 135 },
-          { color: "#10b981", degrees: 105 },
+          { color: "#6366f1", degrees: 120, visible: true },
+          { color: "#2563eb", degrees: 135, visible: true },
+          { color: "#10b981", degrees: 105, visible: true },
         ],
         lineWidth: 24,
         size: 280,
       },
       {
         slices: [
-          { color: "#2563eb", degrees: 200 },
-          { color: "#e5e7eb", degrees: 160 },
+          { color: "#2563eb", degrees: 200, visible: true },
+          { color: "#e5e7eb", degrees: 160, visible: true },
         ],
         lineWidth: 16,
         size: 200,
@@ -413,16 +387,16 @@ export const MixedLineWidths: Story = {
     rings: [
       {
         slices: [
-          { color: "#2563eb", degrees: 270 },
-          { color: "#e5e7eb", degrees: 90 },
+          { color: "#2563eb", degrees: 270, visible: true },
+          { color: "#e5e7eb", degrees: 90, visible: true },
         ],
         lineWidth: 32,
         size: 280,
       },
       {
         slices: [
-          { color: "#dc2626", degrees: 180 },
-          { color: "#f59e0b", degrees: 180 },
+          { color: "#dc2626", degrees: 180, visible: true },
+          { color: "#f59e0b", degrees: 180, visible: true },
         ],
         lineWidth: 8,
         size: 180,

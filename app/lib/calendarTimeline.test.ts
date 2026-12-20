@@ -253,8 +253,13 @@ describe("streamRings", () => {
     expect(twoOverlap).toHaveLength(2);
     expect(threeOverlap).toHaveLength(3);
 
-    // More overlapping lanes expand the band outward toward the outer time ring
-    // and inward toward the centre, while staying inside the annulus.
+    // More overlapping lanes narrow each individual circle while expanding the
+    // combined band outward toward the outer time ring and inward toward the centre.
+    expect(oneEvent[0].lineWidth).toBe(24);
+    expect(twoOverlap[0].lineWidth).toBeLessThan(oneEvent[0].lineWidth);
+    expect(threeOverlap[0].lineWidth).toBeLessThan(twoOverlap[0].lineWidth);
+    // Sub-lanes within one stream sit flush edge-to-edge with no margin.
+    expect(twoOverlap[0].size / 2 - twoOverlap[0].lineWidth).toBeCloseTo(twoOverlap[1].size / 2, 6);
     expect(outerOf(twoOverlap)).toBeGreaterThan(outerOf(oneEvent));
     expect(outerOf(threeOverlap)).toBeGreaterThan(outerOf(twoOverlap));
     expect(outerOf(threeOverlap)).toBeLessThanOrEqual(116);

@@ -51,12 +51,12 @@ export interface LaneInterval {
 const OUTER_LIMIT_RADIUS = 116;
 const INNER_LIMIT_RADIUS = 54;
 const MAX_RADIAL_SPAN = OUTER_LIMIT_RADIUS - INNER_LIMIT_RADIUS;
-/** Preferred radial width of one lane before scaling to fit the annulus. */
-const BASE_LANE_WIDTH = 16;
-/** Radial breathing room between separate streams. */
+/** Widest radial width for a single circle (1.5× the 16-unit baseline). */
+const MAX_LANE_WIDTH = 24;
+/** Narrowing step per additional concentric circle before hitting annulus fit. */
+const LANE_TAPER_STEP = 0.25;
+/** Radial breathing room between separate streams (sub-lanes sit flush at 0). */
 const STREAM_GAP = 5;
-/** Hairline radial seam between concentric sub-lanes of the same stream. */
-const SUB_LANE_GAP = 1;
 /** Share of unused radial slack placed outside the outermost stream ring. */
 const OUTER_SLACK_RATIO = 0.15;
 
@@ -226,15 +226,16 @@ export function streamRings(
   });
 
   const totalLanes = prepared.reduce((sum, p) => sum + p.laneCount, 0);
-  const totalSubGaps = prepared.reduce((sum, p) => sum + (p.laneCount - 1), 0);
-  const rawGaps = (prepared.length - 1) * STREAM_GAP + totalSubGaps * SUB_LANE_GAP;
+  const rawGaps = (prepared.length - 1) * STREAM_GAP;
   // Never let gaps consume more than a quarter of the radial span when many streams stack.
   const gapScale = rawGaps > MAX_RADIAL_SPAN * 0.25 ? (MAX_RADIAL_SPAN * 0.25) / rawGaps : 1;
   const streamGap = STREAM_GAP * gapScale;
-  const subLaneGap = SUB_LANE_GAP * gapScale;
   const totalGaps = rawGaps * gapScale;
 
-  const laneWidth = Math.min(BASE_LANE_WIDTH, (MAX_RADIAL_SPAN - totalGaps) / totalLanes);
+  // Each added circle narrows individual lane width smoothly from MAX_LANE_WIDTH,
+  // while still widening the combined band until all lanes fill the annulus.
+  const taperedWidth = MAX_LANE_WIDTH / (1 + LANE_TAPER_STEP * (totalLanes - 1));
+  const laneWidth = Math.min(taperedWidth, (MAX_RADIAL_SPAN - totalGaps) / totalLanes);
   const totalThickness = totalLanes * laneWidth + totalGaps;
   const slack = Math.max(0, MAX_RADIAL_SPAN - totalThickness);
 
@@ -258,7 +259,6 @@ export function streamRings(
 
     const eventColor = vars.streamColor[stream.color];
     for (const [laneIndex, lane] of lanes.entries()) {
-      if (laneIndex > 0) outerRadius -= subLaneGap;
       const slices = laneToSlices(
         lane,
         windowStart,
