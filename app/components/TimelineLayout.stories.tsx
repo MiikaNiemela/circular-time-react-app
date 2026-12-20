@@ -1,7 +1,7 @@
 import { expect } from "storybook/test";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { SectionPlaceholder, TimelineLayout } from "./TimelineLayout";
-import { CalendarLegend } from "./CalendarLegend";
+import { StreamLegend } from "./StreamLegend";
 import { SegmentedControl } from "./SegmentedControl";
 import { PeriodNavigator } from "./PeriodNavigator";
 import { MultiCircle } from "./timeline";
@@ -41,14 +41,15 @@ function LayoutAt({ width }: { width: number }) {
             content: <SectionPlaceholder>All-day events will be listed here.</SectionPlaceholder>,
           },
           {
-            id: "calendars",
-            title: "Calendars",
+            id: "streams",
+            title: "Streams",
             content: (
-              <CalendarLegend
+              <StreamLegend
                 items={[
-                  { id: "google", label: "Google Calendar" },
-                  { id: "outlook", label: "Outlook" },
+                  { id: "google", name: "Google Calendar", color: "blue", visible: true },
+                  { id: "outlook", name: "Outlook", color: "teal", visible: true },
                 ]}
+                onToggle={() => {}}
               />
             ),
           },
@@ -114,21 +115,21 @@ async function checkLayout(root: HTMLElement, columns: 1 | 2, sections: string[]
 export const Mobile390: Story = {
   args: { width: 390 },
   play: async ({ canvasElement }) =>
-    checkLayout(canvasElement, 1, ["all-day", "calendars", "agenda"]),
+    checkLayout(canvasElement, 1, ["all-day", "streams", "agenda"]),
 };
 
 /** Tablet (768 px): still one column; the circle is capped at 560 px and centred. */
 export const Tablet768: Story = {
   args: { width: 768 },
   play: async ({ canvasElement }) =>
-    checkLayout(canvasElement, 1, ["all-day", "calendars", "agenda"]),
+    checkLayout(canvasElement, 1, ["all-day", "streams", "agenda"]),
 };
 
 /** Desktop (1280 px): header row, circle left, panel right. */
 export const Desktop1280: Story = {
   args: { width: 1280 },
   play: async ({ canvasElement }) =>
-    checkLayout(canvasElement, 2, ["all-day", "calendars", "agenda"]),
+    checkLayout(canvasElement, 2, ["all-day", "streams", "agenda"]),
 };
 
 /** Times and numerals use the mono face; prose uses the UI face. */

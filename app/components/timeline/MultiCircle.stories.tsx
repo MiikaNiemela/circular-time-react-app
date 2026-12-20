@@ -2,7 +2,13 @@ import { expect, fn, userEvent, within } from "storybook/test";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { MultiCircle, type MultiCircleProps, type RingConfig } from ".";
 import { slicesForView } from "../../lib/timeSlices";
-import { eventRingsForCalendars, type CalendarEvent } from "../../lib/calendarTimeline";
+import {
+  streamRings,
+  type CalendarEvent,
+  type CalendarEventData,
+} from "../../lib/calendarTimeline";
+import { EVENT_COLORS } from "../../data/eventSlices";
+import type { Stream } from "../../data/streams";
 import { useState } from "react";
 import { EventDetail } from "../EventDetail";
 import { dayClock } from "../../lib/dayClock";
@@ -214,7 +220,23 @@ export const TwoCalendars: Story = {
         start: new Date(2026, 5, 15).toISOString(),
         end: new Date(2026, 5, 22).toISOString(),
       };
-      const eventRings = eventRingsForCalendars(
+      const eventRings = streamRings(
+        [
+          {
+            id: "s-google",
+            name: "Google Calendar",
+            color: "blue",
+            visible: true,
+            calendarConnectionIds: ["google"],
+          },
+          {
+            id: "s-outlook",
+            name: "Outlook",
+            color: "teal",
+            visible: true,
+            calendarConnectionIds: ["outlook"],
+          },
+        ],
         [
           {
             calendarId: "google",
@@ -282,7 +304,16 @@ function overnightRings(now: Date): RingConfig[] {
   };
   return [
     ...slicesForView("day", now),
-    ...eventRingsForCalendars(
+    ...streamRings(
+      [
+        {
+          id: "s-google",
+          name: "Google Calendar",
+          color: "blue",
+          visible: true,
+          calendarConnectionIds: ["google"],
+        },
+      ],
       [{ calendarId: "google", fetchedRange, events: [OVERNIGHT_EVENT] }],
       "day",
       now
@@ -507,7 +538,20 @@ function CurrentTimePreview({ now }: { now: Date }) {
       <MultiCircle
         rings={[
           ...slicesForView("day", CLOCK_DAY),
-          ...eventRingsForCalendars(CLOCK_CALENDARS, "day", CLOCK_DAY),
+          ...streamRings(
+            [
+              {
+                id: "s-google",
+                name: "Google Calendar",
+                color: "blue",
+                visible: true,
+                calendarConnectionIds: ["google"],
+              },
+            ],
+            CLOCK_CALENDARS,
+            "day",
+            CLOCK_DAY
+          ),
         ]}
         hand={
           clock.handDegrees !== undefined
@@ -543,5 +587,112 @@ export const CurrentTimeOtherDay: Story = {
     const label = within(canvasElement.querySelector<HTMLElement>("[data-center-label]")!);
     await expect(label.getByText("23")).toBeInTheDocument();
     await expect(canvasElement.querySelector("[data-hand]")).toBeNull();
+  },
+};
+
+const STREAM_DAY_RANGE = {
+  start: new Date(2026, 5, 23).toISOString(),
+  end: new Date(2026, 5, 24).toISOString(),
+};
+
+const COMBINED_STREAM: Stream = {
+  id: "combined",
+  name: "Work",
+  color: "blue",
+  visible: true,
+  calendarConnectionIds: ["google", "outlook"],
+};
+
+function overlapRings(count: 1 | 2 | 3): RingConfig[] {
+  const googleEvents: CalendarEvent[] = [
+    { id: "e1", calendarId: "google", title: "Deep work", start: at(9), end: at(12) },
+  ];
+  const outlookEvents: CalendarEvent[] = [];
+  if (count >= 2) {
+    outlookEvents.push({
+      id: "e2",
+      calendarId: "outlook",
+      title: "Design review",
+      start: at(10),
+      end: at(11, 30),
+    });
+  }
+  if (count >= 3) {
+    googleEvents.push({
+      id: "e3",
+      calendarId: "google",
+      title: "1:1",
+      start: at(10, 30),
+      end: at(11),
+    });
+  }
+  const calendars: CalendarEventData[] = [
+    { calendarId: "google", fetchedRange: STREAM_DAY_RANGE, events: googleEvents },
+    { calendarId: "outlook", fetchedRange: STREAM_DAY_RANGE, events: outlookEvents },
+  ];
+  return [
+    ...slicesForView("day", CLOCK_DAY),
+    ...streamRings([COMBINED_STREAM], calendars, "day", CLOCK_DAY),
+  ];
+}
+
+/**
+ * Overlapping events within a single stream: 1, 2, and 3 simultaneous events
+ * split the stream's band evenly into 1, 2, and 3 concentric sub-lanes so no
+ * event is dropped.
+ */
+export const StreamSubLanes: Story = {
+  args: { onSliceClick: fn() },
+  render: ({ onSliceClick }) => (
+    <div style={{ display: "flex", gap: "2rem", flexWrap: "wrap" }}>
+      {([1, 2, 3] as const).map((count) => (
+        <figure key={count} data-testid={`overlap-${count}`}>
+          <MultiCircle rings={overlapRings(count)} onSliceClick={onSliceClick} />
+          <figcaption>{count === 1 ? "1 event" : `${count} overlapping`}</figcaption>
+        </figure>
+      ))}
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    for (const count of [1, 2, 3] as const) {
+      const box = canvas.getByTestId(`overlap-${count}`);
+      // Background has 2 rings; stream adds `count` sub-lane rings.
+      await expect(box.querySelectorAll("[data-ghost]")).toHaveLength(2 + count);
+      // Every overlapping event is rendered as a clickable arc; none is dropped.
+      await expect(within(box).getAllByRole("button")).toHaveLength(count);
+    }
+  },
+};
+
+/**
+ * Mixed coverage: one source in the stream fetched the day and holds an event,
+ * while the second source failed with nothing cached. The fetched event still
+ * draws, and lane 0's gaps stay unknown rather than free.
+ */
+const MIXED_COVERAGE_EVENT_RINGS = streamRings(
+  [COMBINED_STREAM],
+  [
+    {
+      calendarId: "google",
+      fetchedRange: STREAM_DAY_RANGE,
+      events: [{ id: "g1", calendarId: "google", title: "Standup", start: at(9), end: at(10) }],
+    },
+    { calendarId: "outlook", fetchedRange: null, cachedRanges: [], events: [] },
+  ],
+  "day",
+  CLOCK_DAY
+);
+
+export const StreamMixedCoverage: Story = {
+  args: {
+    rings: [...slicesForView("day", CLOCK_DAY), ...MIXED_COVERAGE_EVENT_RINGS],
+    onSliceClick: fn(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole("button")).toHaveLength(1);
+    const gapPaths = [...canvasElement.querySelectorAll(`path[stroke="${EVENT_COLORS.unknown}"]`)];
+    await expect(gapPaths.length).toBeGreaterThan(0);
   },
 };

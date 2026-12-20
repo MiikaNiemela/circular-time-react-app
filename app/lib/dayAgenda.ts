@@ -28,13 +28,16 @@ export interface AgendaItem {
 /**
  * Builds the agenda for `day`. Timed events that overlap the day are listed by
  * start, then end, then key. `now` is the current time, or null when the
- * shown day is not today, in which case nothing is past or up next.
+ * shown day is not today, in which case nothing is past or up next. When
+ * `colorForEvent` is supplied, its return value sets the dot colour (e.g. the
+ * event's stream colour) instead of `event.color`.
  */
 export function dayAgenda(
   events: CalendarEvent[],
   day: TimeRange,
   now: Date | null,
-  locale?: string
+  locale?: string,
+  colorForEvent?: (event: CalendarEvent) => string | undefined
 ): AgendaItem[] {
   const dayStart = new Date(day.start).getTime();
   const dayEnd = new Date(day.end).getTime();
@@ -64,7 +67,7 @@ export function dayAgenda(
     key: r.key,
     event: r.event,
     time: formatTime.format(new Date(Math.max(r.start, dayStart))),
-    color: r.event.color ?? EVENT_COLORS.event,
+    color: colorForEvent?.(r.event) ?? r.event.color ?? EVENT_COLORS.event,
     startedEarlier: r.start < dayStart,
     endsLater: r.end > dayEnd,
     past: nowMs !== undefined && r.end <= nowMs,
