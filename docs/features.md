@@ -57,7 +57,7 @@ Legend: ✅ done · 🟡 in progress · ⬜ not started · ⏸ deferred
 | Feature | Status | Origin | Notes |
 |---|---|---|---|
 | Timeline view (main screen) | ✅ | carried over | `app/routes/home.tsx`. |
-| Settings view | ✅ | carried over | `app/routes/settings.tsx` starts provider calendar connections and controls per-calendar visibility. |
+| Settings view | ✅ | carried over | `app/routes/settings.tsx` manages sign-in accounts, calendar connections, per-calendar stream assignment, and `StreamSettings` (rename, keyboard-accessible reorder, visibility, and deleting empty streams). |
 | Navigation between views | ✅ | carried over | React Router links; `PeriodNavigator` for browsing periods within a view. |
 | Light / dark mode | ✅ | carried over | vanilla-extract theme contract + `DarkModeToggle`. |
 | Responsive layout (mobile → large desktop) | ✅ | **new** | `TimelineLayout`: below 1024 px of available width one column (header, view selector and navigator, circle, then the panel sections); from 1024 px the controls join the header row and the panel sits beside the circle. The circle fills its column up to 560 px. The layout uses container queries, so it follows the space it is given. |
@@ -73,7 +73,7 @@ Legend: ✅ done · 🟡 in progress · ⬜ not started · ⏸ deferred
 
 | Feature | Status | Origin | Notes |
 |---|---|---|---|
-| Storybook for every component | ✅ | **new** | Stories for `Circle`, `MultiCircle`, `StreamLegend`, `SegmentedControl`, `PeriodNavigator`, `DarkModeToggle`, `ThemeProvider`. |
+| Storybook for every component | ✅ | **new** | Stories for `Circle`, `MultiCircle`, `StreamLegend`, `StreamSettings`, `SegmentedControl`, `PeriodNavigator`, `DarkModeToggle`, `ThemeProvider`, and `Guide / Concepts & Anatomy`. |
 | Unit tests per component/module | ✅ | planned | 781 unit tests across timeline math, stream composition, data layer, providers, hooks, and components. |
 | Linting / formatting in CI | ✅ | carried over | CI enforces `typecheck`, `lint`, `format:check`, and `lint:md`. |
 | Two-tier design tokens | ✅ | **new** | Tier-1 primitives feed tier-2 semantic tokens; components reference semantic roles only (Milestone 7.1). |

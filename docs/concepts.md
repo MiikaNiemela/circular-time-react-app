@@ -106,5 +106,6 @@ flowchart TB
 | Single & multi-ring SVG core | `app/components/timeline/Circle.tsx`, `MultiCircle.tsx` | `Timeline / Circle`, `Timeline / MultiCircle` |
 | Day-long icons & chips | `app/components/AllDayArch.tsx`, `AllDayList.tsx` | `Timeline / AllDayArch` |
 | Stream legend & toggles | `app/components/StreamLegend.tsx` | `Components / StreamLegend` |
+| Stream management in Settings | `app/components/StreamSettings.tsx`, `app/routes/settings.tsx` | `Components / StreamSettings`, `Routes / Settings` |
 | Day agenda | `app/lib/dayAgenda.ts`, `app/components/DayAgenda.tsx` | `Timeline / DayAgenda` |
 | Responsive page shell | `app/components/TimelineLayout.tsx`, `app/routes/home.tsx` | `Layout / TimelineLayout`, `Routes / Home` |
