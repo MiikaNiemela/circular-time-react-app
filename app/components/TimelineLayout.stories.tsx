@@ -118,8 +118,9 @@ function LayoutAt({ width }: { width: number }) {
         if (!cal) continue;
         for (const evt of cal.events) {
           const key = `${evt.calendarId}:${evt.id}`;
-          events.push(evt);
-          lookup.set(key, evt);
+          const coloured = { ...evt, color };
+          events.push(coloured);
+          lookup.set(key, coloured);
           colors.set(key, color);
         }
       }

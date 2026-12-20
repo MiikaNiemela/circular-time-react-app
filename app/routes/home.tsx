@@ -31,6 +31,9 @@ import { CircleWithArch } from "../components/AllDayArch";
 import { AllDayList } from "../components/AllDayList";
 import { settingsLink, circleFrame, timeline, timeLapseToggle } from "./home.css";
 
+/** Stable SVG coordinate frame matching the outer time-grid ring diameter. */
+const TIMELINE_VIEWPORT_SIZE = 280;
+
 export function meta() {
   return [
     { title: "Circular Time" },
@@ -134,17 +137,18 @@ export default function Home() {
 
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
   const [showTimeLapse, setShowTimeLapse] = useShowTimeLapse();
-  const [visibilityOverrides, setVisibilityOverrides] = useState<Record<string, boolean>>({});
+  const [streams, setStreams] = useState<Stream[]>(() =>
+    devFixture ? getDevFixtureStreams() : (loaderStreams ?? [])
+  );
+  const [syncedSource, setSyncedSource] = useState<{
+    devFixture: boolean;
+    loaderStreams: Stream[] | undefined;
+  }>({ devFixture, loaderStreams });
+  if (syncedSource.devFixture !== devFixture || syncedSource.loaderStreams !== loaderStreams) {
+    setSyncedSource({ devFixture, loaderStreams });
+    setStreams(devFixture ? getDevFixtureStreams() : (loaderStreams ?? []));
+  }
   const [pendingStreamIds, setPendingStreamIds] = useState<ReadonlySet<string>>(() => new Set());
-
-  const streams = useMemo(() => {
-    const base = devFixture ? getDevFixtureStreams() : (loaderStreams ?? []);
-    return base.map((stream) =>
-      stream.id in visibilityOverrides
-        ? { ...stream, visible: visibilityOverrides[stream.id] }
-        : stream
-    );
-  }, [devFixture, loaderStreams, visibilityOverrides]);
 
   const activeCalendars = useMemo(
     () => (devFixture ? getDevFixtureCalendars(reference, view) : serverCalendars),
@@ -155,13 +159,13 @@ export default function Home() {
     const byId = new Map<string, CalendarEventData>();
     for (const cal of activeCalendars) byId.set(calendarSourceId(cal), cal);
 
-    const visibleIds = new Set<string>();
+    const streamColorBySource = new Map<string, string>();
     const colors = new Map<string, string>();
     for (const stream of streams) {
       if (!stream.visible) continue;
       const color = vars.streamColor[stream.color];
       for (const sourceId of stream.calendarConnectionIds) {
-        visibleIds.add(sourceId);
+        streamColorBySource.set(sourceId, color);
         const cal = byId.get(sourceId);
         if (!cal) continue;
         for (const evt of cal.events) colors.set(`${evt.calendarId}:${evt.id}`, color);
@@ -169,7 +173,13 @@ export default function Home() {
     }
 
     return {
-      visibleCalendars: activeCalendars.filter((cal) => visibleIds.has(calendarSourceId(cal))),
+      // Carry each stream's palette token onto visible events so rings, agenda
+      // dots, and EventDetail all agree regardless of how an event is opened.
+      visibleCalendars: activeCalendars.flatMap((cal) => {
+        const streamColor = streamColorBySource.get(calendarSourceId(cal));
+        if (!streamColor) return [];
+        return [{ ...cal, events: cal.events.map((evt) => ({ ...evt, color: streamColor })) }];
+      }),
       colorByEventKey: colors,
     };
   }, [activeCalendars, streams]);
@@ -252,7 +262,8 @@ export default function Home() {
   const revalidator = useRevalidator();
 
   async function handleStreamToggle(streamId: string, visible: boolean) {
-    setVisibilityOverrides((prev) => ({ ...prev, [streamId]: visible }));
+    const previousVisible = !visible;
+    setStreams((prev) => prev.map((s) => (s.id === streamId ? { ...s, visible } : s)));
     if (devFixture) return;
     setPendingStreamIds((prev) => {
       const next = new Set(prev);
@@ -266,13 +277,11 @@ export default function Home() {
         body: JSON.stringify({ intent: "set-visible", streamId, visible }),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      void revalidator.revalidate();
     } catch {
-      setVisibilityOverrides((prev) => {
-        const next = { ...prev };
-        delete next[streamId];
-        return next;
-      });
+      // Revert only to the confirmed pre-toggle value (not a stale initial loader value).
+      setStreams((prev) =>
+        prev.map((s) => (s.id === streamId ? { ...s, visible: previousVisible } : s))
+      );
     } finally {
       setPendingStreamIds((prev) => {
         const next = new Set(prev);
@@ -287,6 +296,7 @@ export default function Home() {
   const circle = (
     <MultiCircle
       rings={rings}
+      viewportSize={TIMELINE_VIEWPORT_SIZE}
       onSliceClick={handleSliceClick}
       className={timeline}
       labelFontFamily={vars.font.mono}

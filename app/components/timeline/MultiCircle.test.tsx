@@ -324,5 +324,14 @@ describe("MultiCircle", () => {
       expect(container.querySelector("[data-hand]")).toBeNull();
       expect(container.querySelector("[data-center-label]")).toBeNull();
     });
+
+    it("keeps a stable SVG viewport when viewportSize exceeds the largest ring", () => {
+      const { container } = render(<MultiCircle rings={[ring]} viewportSize={280} />);
+      const svg = container.querySelector("svg")!;
+      expect(svg.getAttribute("width")).toBe("280");
+      expect(svg.getAttribute("height")).toBe("280");
+      expect(svg.getAttribute("viewBox")).toBe("0 0 280 280");
+      expect(container.querySelector("[data-ghost]")?.getAttribute("cx")).toBe("140");
+    });
   });
 });
