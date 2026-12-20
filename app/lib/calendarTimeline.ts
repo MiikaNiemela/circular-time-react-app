@@ -43,13 +43,22 @@ export interface LaneInterval {
   end: number;
 }
 
-/** Outermost event ring sits just inside the inner background ring (size 200). */
-const FIRST_EVENT_RING_SIZE = 168;
-/** Each subsequent stream steps inward by ring thickness + a small gap. */
-const RING_STEP = 24;
-const EVENT_RING_LINE_WIDTH = 12;
-/** Don't shrink rings below this — keeps inner streams legible. */
-const MIN_RING_SIZE = 48;
+/**
+ * Annular bounds (in the 280-unit SVG coordinate system) available for stream
+ * rings inside the outer time-grid ring (`size = 280`, `lineWidth = 20`, inner
+ * radius `120`) and outside the centre clock (`radius ≈ 54`).
+ */
+const OUTER_LIMIT_RADIUS = 116;
+const INNER_LIMIT_RADIUS = 54;
+const MAX_RADIAL_SPAN = OUTER_LIMIT_RADIUS - INNER_LIMIT_RADIUS;
+/** Preferred radial width of one lane before scaling to fit the annulus. */
+const BASE_LANE_WIDTH = 16;
+/** Radial breathing room between separate streams. */
+const STREAM_GAP = 5;
+/** Hairline radial seam between concentric sub-lanes of the same stream. */
+const SUB_LANE_GAP = 1;
+/** Share of unused radial slack placed outside the outermost stream ring. */
+const OUTER_SLACK_RATIO = 0.15;
 
 /**
  * Key matching a calendar to `Stream.calendarConnectionIds`: the database
@@ -158,8 +167,12 @@ function laneToSlices(
  *   ignoring any provider-supplied event colour.
  * - In the day view, day-long events are removed before lane assignment so they
  *   stay on the arch and do not split the ring into extra lanes.
- * - Overlapping events split the band's thickness evenly into concentric
- *   sub-lanes. Lane 0 carries free/unknown gaps; inner lanes draw only events.
+ * - Ring widths are dynamic: each lane takes `BASE_LANE_WIDTH` until the total
+ *   span exceeds the annulus between the centre clock and outer time ring, at
+ *   which point all lanes scale proportionally to fit. Adding overlapping
+ *   sub-lanes widens the stream band both outward towards the outer time ring
+ *   and inward towards the centre. Lane 0 carries free/unknown gaps; inner
+ *   lanes draw only events.
  */
 export function streamRings(
   streams: readonly Stream[],
@@ -178,10 +191,11 @@ export function streamRings(
   }
 
   const drawn = streams.filter((s) => s.visible && s.calendarConnectionIds.length > 0);
-  const rings: RingConfig[] = [];
+  if (drawn.length === 0) return [];
 
-  for (const [bandIndex, stream] of drawn.entries()) {
-    const size = Math.max(MIN_RING_SIZE, FIRST_EVENT_RING_SIZE - bandIndex * RING_STEP);
+  // Partition every drawn stream first so we know the total lane count and can
+  // size and centre all bands dynamically within [INNER_LIMIT_RADIUS, OUTER_LIMIT_RADIUS].
+  const prepared = drawn.map((stream) => {
     const resolved = stream.calendarConnectionIds.map((id) => calendarById.get(id));
     const isFetched = resolved.every(
       (cal) => cal !== undefined && calendarCoversWindow(cal, windowStart, windowEnd)
@@ -203,19 +217,48 @@ export function streamRings(
       .filter((item) => item.end > item.start);
 
     const lanes = assignLanes(intervals);
+    return {
+      stream,
+      gapColor,
+      lanes,
+      laneCount: Math.max(1, lanes.length),
+    };
+  });
+
+  const totalLanes = prepared.reduce((sum, p) => sum + p.laneCount, 0);
+  const totalSubGaps = prepared.reduce((sum, p) => sum + (p.laneCount - 1), 0);
+  const rawGaps = (prepared.length - 1) * STREAM_GAP + totalSubGaps * SUB_LANE_GAP;
+  // Never let gaps consume more than a quarter of the radial span when many streams stack.
+  const gapScale = rawGaps > MAX_RADIAL_SPAN * 0.25 ? (MAX_RADIAL_SPAN * 0.25) / rawGaps : 1;
+  const streamGap = STREAM_GAP * gapScale;
+  const subLaneGap = SUB_LANE_GAP * gapScale;
+  const totalGaps = rawGaps * gapScale;
+
+  const laneWidth = Math.min(BASE_LANE_WIDTH, (MAX_RADIAL_SPAN - totalGaps) / totalLanes);
+  const totalThickness = totalLanes * laneWidth + totalGaps;
+  const slack = Math.max(0, MAX_RADIAL_SPAN - totalThickness);
+
+  // Place most of the slack around the centre clock, and a small share outside,
+  // so adding sub-lanes widens the rings both outward and inward.
+  let outerRadius = OUTER_LIMIT_RADIUS - slack * OUTER_SLACK_RATIO;
+  const rings: RingConfig[] = [];
+
+  for (const [bandIndex, { stream, gapColor, lanes }] of prepared.entries()) {
+    if (bandIndex > 0) outerRadius -= streamGap;
+
     if (lanes.length === 0) {
       rings.push({
         slices: [{ color: gapColor, degrees: 360 }],
-        lineWidth: EVENT_RING_LINE_WIDTH,
-        size,
+        lineWidth: laneWidth,
+        size: outerRadius * 2,
       });
+      outerRadius -= laneWidth;
       continue;
     }
 
     const eventColor = vars.streamColor[stream.color];
-    const laneWidth = EVENT_RING_LINE_WIDTH / lanes.length;
     for (const [laneIndex, lane] of lanes.entries()) {
-      const laneSize = size - 2 * laneIndex * laneWidth;
+      if (laneIndex > 0) outerRadius -= subLaneGap;
       const slices = laneToSlices(
         lane,
         windowStart,
@@ -223,7 +266,8 @@ export function streamRings(
         eventColor,
         laneIndex === 0 ? gapColor : "transparent"
       );
-      rings.push({ slices, lineWidth: laneWidth, size: laneSize });
+      rings.push({ slices, lineWidth: laneWidth, size: outerRadius * 2 });
+      outerRadius -= laneWidth;
     }
   }
 
