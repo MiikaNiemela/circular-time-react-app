@@ -1,9 +1,26 @@
 import { expect, userEvent, within } from "storybook/test";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { createRoutesStub } from "react-router";
+import type { Stream } from "../data/streams";
 import Home from "./home";
 import { formatLocalDate } from "../lib/localDate";
 import { EXPECTED_DAY_LONG, EXPECTED_TIMED, eventKindCalendars } from "../lib/eventKindFixture";
+
+const GOOGLE_STREAM: Stream = {
+  id: "s-google",
+  name: "Google Calendar",
+  color: "blue",
+  visible: true,
+  calendarConnectionIds: ["google"],
+};
+
+const OUTLOOK_STREAM: Stream = {
+  id: "s-outlook",
+  name: "Outlook",
+  color: "teal",
+  visible: true,
+  calendarConnectionIds: ["outlook"],
+};
 
 // Stub the settings route so the <Link to="/settings"> in the empty-state
 // prompt navigates without a full router.
@@ -20,6 +37,7 @@ const HomeStub = createRoutesStub([
     loader: () => ({
       serverCalendars: [],
       failedCalendars: [],
+      streams: [],
       // As in development without a session: sample calendars.
       devFixture: true,
       view: "day",
@@ -104,6 +122,8 @@ const AllDayHomeStub = createRoutesStub([
         },
       ],
       failedCalendars: [],
+      streams: [GOOGLE_STREAM],
+      devFixture: false,
       view: "day",
       ref: formatLocalDate(new Date()),
     }),
@@ -152,6 +172,7 @@ type StoryLoaderData = {
     fetchedRange: { start: string; end: string } | null;
   }>;
   failedCalendars: Array<{ calendarId: string; reason: "reconnect-required" | "unavailable" }>;
+  streams: Stream[];
 };
 
 /** A route stub serving one blank state's loader data. */
@@ -160,7 +181,7 @@ function blankStateStub(data: StoryLoaderData) {
     {
       path: "/",
       Component: Home,
-      loader: () => ({ ...data, view: "day", ref: formatLocalDate(new Date()) }),
+      loader: () => ({ ...data, devFixture: false, view: "day", ref: formatLocalDate(new Date()) }),
     },
     { path: "/settings", Component: SettingsStub },
   ]);
@@ -170,20 +191,13 @@ function blankStateStub(data: StoryLoaderData) {
 function blankStateStories(
   data: StoryLoaderData,
   text: RegExp,
-  action?: { role: "link" | "button"; name: string },
-  hidden: string[] = []
+  action?: { role: "link" | "button"; name: string }
 ): { mobile: Story; desktop: Story } {
   const Stub = blankStateStub(data);
   const story = (width: number): Story => ({
     parameters: { layout: "fullscreen" },
     beforeEach: () => {
       localStorage.clear();
-      if (hidden.length > 0) {
-        localStorage.setItem(
-          "circular-time-calendar-visibility",
-          JSON.stringify(Object.fromEntries(hidden.map((id) => [id, false])))
-        );
-      }
       return () => localStorage.clear();
     },
     render: () => (
@@ -210,20 +224,24 @@ const google = (fetched: boolean) => ({
 });
 
 const noSources = blankStateStories(
-  { serverCalendars: [], failedCalendars: [] },
+  { serverCalendars: [], failedCalendars: [], streams: [] },
   /No calendars are connected yet/,
   { role: "link", name: "Connect a source" }
 );
 const allHidden = blankStateStories(
-  { serverCalendars: [google(true)], failedCalendars: [] },
+  {
+    serverCalendars: [google(true)],
+    failedCalendars: [],
+    streams: [{ ...GOOGLE_STREAM, visible: false }],
+  },
   /All your calendars are hidden/,
-  { role: "link", name: "Choose calendars to show" },
-  ["google"]
+  { role: "link", name: "Choose calendars to show" }
 );
 const reconnect = blankStateStories(
   {
     serverCalendars: [google(false)],
     failedCalendars: [{ calendarId: "google", reason: "reconnect-required" }],
+    streams: [GOOGLE_STREAM],
   },
   /Google Calendar needs to be connected again/,
   { role: "button", name: "Reconnect Google Calendar" }
@@ -232,12 +250,13 @@ const unavailable = blankStateStories(
   {
     serverCalendars: [google(false)],
     failedCalendars: [{ calendarId: "google", reason: "unavailable" }],
+    streams: [GOOGLE_STREAM],
   },
   /Google Calendar could not be reached/,
   { role: "button", name: "Try again" }
 );
 const noEvents = blankStateStories(
-  { serverCalendars: [google(true)], failedCalendars: [] },
+  { serverCalendars: [google(true)], failedCalendars: [], streams: [GOOGLE_STREAM] },
   /No events in this period/
 );
 
@@ -270,6 +289,7 @@ const EventKindsStub = createRoutesStub([
     loader: async () => ({
       serverCalendars: await eventKindCalendars(new Date()),
       failedCalendars: [],
+      streams: [GOOGLE_STREAM, OUTLOOK_STREAM],
       devFixture: false,
       view: "day",
       ref: formatLocalDate(new Date()),

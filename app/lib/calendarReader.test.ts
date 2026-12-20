@@ -68,6 +68,7 @@ describe("readCalendar", () => {
     expect(result).toEqual({
       calendar: {
         calendarId: "google",
+        connectionId: "conn-1",
         events: [EVENT],
         fetchedRange: RANGE,
       },
@@ -140,6 +141,7 @@ describe("readCalendar", () => {
     expect(result).toEqual({
       calendar: {
         calendarId: "google",
+        connectionId: "conn-1",
         events: [EVENT],
         fetchedRange: RANGE,
         cachedRanges: [OCTOBER],
@@ -162,7 +164,13 @@ describe("readCalendar", () => {
     );
 
     expect(result).toEqual({
-      calendar: { calendarId: "google", events: [], fetchedRange: null, cachedRanges: [] },
+      calendar: {
+        calendarId: "google",
+        connectionId: "conn-1",
+        events: [],
+        fetchedRange: null,
+        cachedRanges: [],
+      },
       failure: "unavailable",
     });
   });
@@ -192,6 +200,7 @@ describe("readCalendar", () => {
     expect(result).toEqual({
       calendar: {
         calendarId: "google",
+        connectionId: "conn-1",
         events: [EVENT],
         fetchedRange: RANGE,
         cachedRanges: [OCTOBER],

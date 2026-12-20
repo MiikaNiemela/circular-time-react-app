@@ -1,6 +1,6 @@
 # Streams
 
-Status: accepted; step 1 (model, defaults, `POST /streams`) implemented (M13.6). Replaces "one ring per calendar" with **streams**: ordered, named, toggleable rings, each fed by one or more sources. Calendars are the only source kind for now.
+Status: accepted; steps 1 and 2 (model, defaults, `POST /streams`, `assignLanes`, coverage composition, `streamRings`, stream palette tokens, and legend toggles) implemented (M13.6). Replaces "one ring per calendar" with **streams**: ordered, named, toggleable rings, each fed by one or more sources. Calendars are the only source kind for now.
 
 ## Data model
 
