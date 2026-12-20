@@ -43,6 +43,14 @@ export const content = style({
   maxWidth: "600px",
   margin: "0 auto",
   padding: vars.space.lg,
+  display: "flex",
+  flexDirection: "column",
+  gap: vars.space.lg,
+});
+
+export const section = style({
+  display: "flex",
+  flexDirection: "column",
 });
 
 export const sectionTitle = style({
@@ -103,6 +111,33 @@ export const calendarActions = style({
   alignItems: "center",
   gap: vars.space.sm,
   flexShrink: 0,
+  flexWrap: "wrap",
+});
+
+export const streamSelectLabel = style({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: vars.space.xs,
+  fontSize: vars.fontSize.sm,
+  color: vars.color.textMuted,
+});
+
+export const streamSelect = style({
+  padding: `${vars.space.xs} ${vars.space.sm}`,
+  borderRadius: vars.radius.sm,
+  border: `1px solid ${vars.color.border}`,
+  background: vars.color.background,
+  color: vars.color.text,
+  fontFamily: vars.font.body,
+  fontSize: vars.fontSize.sm,
+  ":disabled": {
+    opacity: 0.4,
+    cursor: "not-allowed",
+  },
+  ":focus-visible": {
+    outline: `2px solid ${vars.color.accent}`,
+    outlineOffset: "2px",
+  },
 });
 
 export const connectButton = style({
