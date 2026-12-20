@@ -284,6 +284,32 @@ describe("streamRings", () => {
     expect(drawnIds).toEqual(["google:g1", "google:g2", "outlook:o1"]);
   });
 
+  it("keeps overlapping sub-lanes on one stream wider than the same number of separate streams", () => {
+    const eightOverlaps = streamRings(
+      [stream("one", ["google"], { color: "blue" })],
+      [
+        calendar(
+          "google",
+          Array.from({ length: 8 }, (_, i) => event("google", `e${i}`, 9, 12))
+        ),
+      ],
+      "day",
+      DAY
+    );
+    const eightStreams = streamRings(
+      Array.from({ length: 8 }, (_, i) => stream(`s${i}`, [`c${i}`])),
+      Array.from({ length: 8 }, (_, i) => calendar(`c${i}`, [event(`c${i}`, "e", 9, 11)])),
+      "day",
+      DAY
+    );
+
+    expect(eightOverlaps).toHaveLength(8);
+    expect(eightStreams).toHaveLength(8);
+    // No inter-stream margins means 8 sub-lanes on one stream get wider rings than 8 streams.
+    expect(eightOverlaps[0].lineWidth).toBeGreaterThan(eightStreams[0].lineWidth);
+    expect(eightStreams[0].lineWidth).toBeGreaterThan(6);
+  });
+
   it("removes day-long events before lane assignment in the day view only", () => {
     const birthday = {
       id: "b",
