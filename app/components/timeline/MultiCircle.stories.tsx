@@ -1,7 +1,7 @@
 import { expect, fn, userEvent, within } from "storybook/test";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { MultiCircle, type MultiCircleProps, type RingConfig } from ".";
-import { slicesForView } from "../../lib/timeSlices";
+import { slicesForViewOuterRing } from "../../lib/timeSlices";
 import {
   streamRings,
   type CalendarEvent,
@@ -282,7 +282,7 @@ export const TwoCalendars: Story = {
         "week",
         now
       );
-      return [...slicesForView("week", now), ...eventRings];
+      return [...slicesForViewOuterRing("week", now), ...eventRings];
     })(),
   },
 };
@@ -303,7 +303,7 @@ function overnightRings(now: Date): RingConfig[] {
     end: new Date(2026, 5, 21).toISOString(),
   };
   return [
-    ...slicesForView("day", now),
+    ...slicesForViewOuterRing("day", now),
     ...streamRings(
       [
         {
@@ -537,7 +537,7 @@ function CurrentTimePreview({ now }: { now: Date }) {
     <div style={{ background: vars.color.background, padding: 16, width: 360 }}>
       <MultiCircle
         rings={[
-          ...slicesForView("day", CLOCK_DAY),
+          ...slicesForViewOuterRing("day", CLOCK_DAY),
           ...streamRings(
             [
               {
@@ -631,15 +631,15 @@ function overlapRings(count: 1 | 2 | 3): RingConfig[] {
     { calendarId: "outlook", fetchedRange: STREAM_DAY_RANGE, events: outlookEvents },
   ];
   return [
-    ...slicesForView("day", CLOCK_DAY),
+    ...slicesForViewOuterRing("day", CLOCK_DAY),
     ...streamRings([COMBINED_STREAM], calendars, "day", CLOCK_DAY),
   ];
 }
 
 /**
  * Overlapping events within a single stream: 1, 2, and 3 simultaneous events
- * split the stream's band evenly into 1, 2, and 3 concentric sub-lanes so no
- * event is dropped.
+ * widen the stream's band dynamically with concentric sub-lanes — growing
+ * closer to both the outer time ring and the centre — so no event is dropped.
  */
 export const StreamSubLanes: Story = {
   args: { onSliceClick: fn() },
@@ -657,8 +657,8 @@ export const StreamSubLanes: Story = {
     const canvas = within(canvasElement);
     for (const count of [1, 2, 3] as const) {
       const box = canvas.getByTestId(`overlap-${count}`);
-      // Background has 2 rings; stream adds `count` sub-lane rings.
-      await expect(box.querySelectorAll("[data-ghost]")).toHaveLength(2 + count);
+      // Outer clock ring is 1 ring; stream adds `count` sub-lane rings.
+      await expect(box.querySelectorAll("[data-ghost]")).toHaveLength(1 + count);
       // Every overlapping event is rendered as a clickable arc; none is dropped.
       await expect(within(box).getAllByRole("button")).toHaveLength(count);
     }
@@ -686,7 +686,7 @@ const MIXED_COVERAGE_EVENT_RINGS = streamRings(
 
 export const StreamMixedCoverage: Story = {
   args: {
-    rings: [...slicesForView("day", CLOCK_DAY), ...MIXED_COVERAGE_EVENT_RINGS],
+    rings: [...slicesForViewOuterRing("day", CLOCK_DAY), ...MIXED_COVERAGE_EVENT_RINGS],
     onSliceClick: fn(),
   },
   play: async ({ canvasElement }) => {

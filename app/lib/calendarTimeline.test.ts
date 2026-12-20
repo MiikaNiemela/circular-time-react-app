@@ -217,7 +217,13 @@ describe("streamRings", () => {
     expect(personalEvent?.color).not.toBe("#00ff00");
   });
 
-  it("splits a stream band evenly into concentric sub-lanes for 2 and 3 overlapping events", () => {
+  it("widens a stream band both outward and inward for 2 and 3 overlapping events without dropping any", () => {
+    const oneEvent = streamRings(
+      [stream("all", ["google", "outlook"], { color: "blue" })],
+      [calendar("google", [event("google", "g1", 9, 11)]), calendar("outlook", [])],
+      "day",
+      DAY
+    );
     const twoOverlap = streamRings(
       [stream("all", ["google", "outlook"], { color: "blue" })],
       [
@@ -227,22 +233,6 @@ describe("streamRings", () => {
       "day",
       DAY
     );
-    expect(twoOverlap).toHaveLength(2);
-    expect(twoOverlap.map((r) => [r.size, r.lineWidth])).toEqual([
-      [168, 6],
-      [156, 6],
-    ]);
-    // Lane 0 carries free gaps; lane 1 draws only events (transparent spacers).
-    expect(
-      twoOverlap[0].slices.filter((s) => !s.eventId).every((s) => s.color === EVENT_COLORS.free)
-    ).toBe(true);
-    expect(
-      twoOverlap[1].slices.filter((s) => !s.eventId).every((s) => s.color === "transparent")
-    ).toBe(true);
-    for (const lane of twoOverlap) {
-      expect(lane.slices.reduce((sum, s) => sum + s.degrees, 0)).toBeCloseTo(360, 6);
-    }
-
     const threeOverlap = streamRings(
       [stream("all", ["google", "outlook"], { color: "rose" })],
       [
@@ -252,12 +242,37 @@ describe("streamRings", () => {
       "day",
       DAY
     );
+
+    const outerOf = (rings: typeof oneEvent) => rings[0].size / 2;
+    const innerOf = (rings: typeof oneEvent) => {
+      const last = rings.at(-1)!;
+      return last.size / 2 - last.lineWidth;
+    };
+
+    expect(oneEvent).toHaveLength(1);
+    expect(twoOverlap).toHaveLength(2);
     expect(threeOverlap).toHaveLength(3);
-    expect(threeOverlap.map((r) => [r.size, r.lineWidth])).toEqual([
-      [168, 4],
-      [160, 4],
-      [152, 4],
-    ]);
+
+    // More overlapping lanes expand the band outward toward the outer time ring
+    // and inward toward the centre, while staying inside the annulus.
+    expect(outerOf(twoOverlap)).toBeGreaterThan(outerOf(oneEvent));
+    expect(outerOf(threeOverlap)).toBeGreaterThan(outerOf(twoOverlap));
+    expect(outerOf(threeOverlap)).toBeLessThanOrEqual(116);
+    expect(innerOf(twoOverlap)).toBeLessThan(innerOf(oneEvent));
+    expect(innerOf(threeOverlap)).toBeLessThan(innerOf(twoOverlap));
+    expect(innerOf(threeOverlap)).toBeGreaterThanOrEqual(54);
+
+    // Lane 0 carries free gaps; inner lanes draw only events (transparent spacers).
+    expect(
+      twoOverlap[0].slices.filter((s) => !s.eventId).every((s) => s.color === EVENT_COLORS.free)
+    ).toBe(true);
+    expect(
+      twoOverlap[1].slices.filter((s) => !s.eventId).every((s) => s.color === "transparent")
+    ).toBe(true);
+    for (const lane of [...twoOverlap, ...threeOverlap]) {
+      expect(lane.slices.reduce((sum, s) => sum + s.degrees, 0)).toBeCloseTo(360, 6);
+    }
+
     const drawnIds = threeOverlap.flatMap((r) =>
       r.slices.flatMap((s) => (s.eventId ? [s.eventId] : []))
     );

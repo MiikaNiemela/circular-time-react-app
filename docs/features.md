@@ -13,7 +13,7 @@ Legend: ✅ done · 🟡 in progress · ⬜ not started · ⏸ deferred
 | Feature | Status | Origin | Notes |
 |---|---|---|---|
 | Circular timeline rendering (SVG arcs) | ✅ | carried over | `Circle` / `MultiCircle` in `app/components/timeline/`. |
-| Multiple rings on one circle (multi-schedule) | ✅ | planned | One concentric ring band per visible stream with sources, composed via `streamRings`; overlapping events in a stream split the band evenly into sub-lanes via `assignLanes`. |
+| Multiple rings on one circle (multi-schedule) | ✅ | planned | One concentric ring band per visible stream with sources, composed via `streamRings`; overlapping events add concentric sub-lanes via `assignLanes` that dynamically widen the band inside the annulus. |
 | Day / Week / Month / Year view selector | ✅ | carried over | `SegmentedControl`; switching re-slices the full background grid and the event windows. |
 | Chronological slice ordering from the top | ✅ | planned | `slicesForView` + `eventSlicesForView` place slices from 12 o'clock. |
 | Interactive slices (tap/click a slice) | ✅ | planned | `onSliceClick` per slice wired through `Circle` and `MultiCircle`; decision documented in Milestone 1.4. |

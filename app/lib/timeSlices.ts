@@ -82,7 +82,7 @@ function resolveOptions(options?: SlicesForViewOptions): ResolvedOptions {
 function resolveOuterRingOptions(options?: SlicesForViewOptions): ResolvedOptions {
   return {
     temporalColors: options?.temporalColors ?? false,
-    outerLineWidth: options?.outerLineWidth ?? 15,
+    outerLineWidth: options?.outerLineWidth ?? 20,
     innerLineWidth: options?.innerLineWidth ?? 0,
     outerSize: options?.outerSize ?? 280,
     innerSize: options?.innerSize ?? 200,
@@ -121,8 +121,8 @@ export function slicesForView(
   }
 }
 /**
- * Variant of `slicesForView` that applies outer-ring size defaults — a wider
- * stroke and no inner ring — instead of the balanced dual-ring defaults.
+ * Variant of `slicesForView` that returns only the outer time-grid ring (no
+ * inner progress ring), leaving the interior open for stream rings.
  */
 export function slicesForViewOuterRing(
   view: TimeView,
@@ -130,7 +130,7 @@ export function slicesForViewOuterRing(
   options?: SlicesForViewOptions
 ): RingConfig[] {
   const opts = resolveOuterRingOptions(options);
-  return slicesForView(view, now, opts);
+  return slicesForView(view, now, opts).filter((ring) => ring.lineWidth > 0);
 }
 // ---------------------------------------------------------------------------
 // Day: outer = hours (24), inner = minutes within current hour

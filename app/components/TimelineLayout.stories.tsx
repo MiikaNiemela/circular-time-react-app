@@ -10,7 +10,7 @@ import { CircleWithArch } from "./AllDayArch";
 import { AllDayList } from "./AllDayList";
 import { DayAgenda } from "./DayAgenda";
 import { EventDetail } from "./EventDetail";
-import { slicesForView } from "../lib/timeSlices";
+import { slicesForViewOuterRing } from "../lib/timeSlices";
 import {
   calendarSourceId,
   streamRings,
@@ -137,7 +137,10 @@ function LayoutAt({ width }: { width: number }) {
     [visibleEvents, colorByEventKey]
   );
   const rings = useMemo(
-    () => [...slicesForView("day", DAY), ...streamRings(streams, SAMPLE_CALENDARS, "day", DAY)],
+    () => [
+      ...slicesForViewOuterRing("day", DAY),
+      ...streamRings(streams, SAMPLE_CALENDARS, "day", DAY),
+    ],
     [streams]
   );
 
