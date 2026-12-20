@@ -3,9 +3,6 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { createRoutesStub } from "react-router";
 import Settings from "./settings";
 
-// Must match the constant in app/data/calendarVisibility.ts.
-const VISIBILITY_KEY = "circular-time-calendar-visibility";
-
 function HomeStub() {
   return <div data-testid="home-stub" />;
 }
@@ -66,37 +63,15 @@ type Story = StoryObj<typeof Settings>;
 
 /** No calendar connections — all three calendar rows show a Connect button. */
 export const AllDisconnected: Story = {
-  beforeEach: () => {
-    localStorage.removeItem(VISIBILITY_KEY);
-  },
   render: renderSettings,
 };
 
-/**
- * Google Calendar is connected on the server (the loader reports it). The
- * visibility toggle is checked by default.
- *
- * The `play` function toggles the switch off, asserts the checkbox is
- * unchecked, then toggles it back on — verifying the toggle wires through to
- * `CalendarVisibilityStore` and back to the component's controlled state.
- */
+/** Google Calendar is connected on the server and shows a Disconnect button. */
 export const GoogleConnected: Story = {
-  beforeEach: () => {
-    localStorage.removeItem(VISIBILITY_KEY);
-    return () => localStorage.removeItem(VISIBILITY_KEY);
-  },
   render: () => <GoogleConnectedSettingsStub initialEntries={["/settings"]} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    // The checkbox itself is visually hidden (opacity:0 CSS toggle); click the
-    // wrapping <label> so the pointer lands on its visible 36×20 px area.
-    const checkbox = await canvas.findByRole("checkbox", { name: "Enable Google Calendar" });
-    const label = checkbox.closest("label") as HTMLElement;
-    expect(checkbox).toBeChecked();
-    await userEvent.click(label);
-    expect(checkbox).not.toBeChecked();
-    await userEvent.click(label);
-    expect(checkbox).toBeChecked();
+    await expect(await canvas.findByRole("button", { name: "Disconnect" })).toBeInTheDocument();
   },
 };
 

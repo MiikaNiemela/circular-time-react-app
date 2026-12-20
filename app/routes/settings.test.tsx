@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, fireEvent, waitFor } from "@testing-library/react";
-import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 
 const fetchMock = vi.hoisted(() => vi.fn());
@@ -105,37 +104,10 @@ describe("Settings route", () => {
     });
   });
 
-  it("makes a calendar visible again when it is reconnected", () => {
-    localStorage.setItem("circular-time-calendar-visibility", JSON.stringify({ google: false }));
-    const { getByRole } = renderSettings();
-    const form = (getByRole("button", { name: "Connect Google Calendar" }) as HTMLButtonElement)
-      .form!;
-    // jsdom does not implement navigation; stop the submission after handlers run.
-    form.addEventListener("submit", (event) => event.preventDefault());
-
-    fireEvent.submit(form);
-
-    expect(JSON.parse(localStorage.getItem("circular-time-calendar-visibility")!)).toEqual({
-      google: true,
-    });
-  });
-
-  it("shows server-side calendar connections with Disconnect and a visibility toggle", () => {
-    const { getByText, getByRole, getByLabelText } = renderSettings(["google"], ["google"]);
+  it("shows server-side calendar connections with Disconnect", () => {
+    const { getByText, getByRole } = renderSettings(["google"], ["google"]);
     expect(getByText("Connected")).toBeTruthy();
     expect(getByRole("button", { name: "Disconnect" })).toBeTruthy();
-    expect(getByLabelText("Enable Google Calendar")).toBeTruthy();
-  });
-
-  it("toggles a connected calendar's visibility and persists it", () => {
-    const { getByLabelText } = renderSettings(["google"], ["google"]);
-    const toggle = getByLabelText("Enable Google Calendar") as HTMLInputElement;
-    expect(toggle.checked).toBe(true);
-    fireEvent.click(toggle);
-    expect(toggle.checked).toBe(false);
-    expect(JSON.parse(localStorage.getItem("circular-time-calendar-visibility")!)).toEqual({
-      google: false,
-    });
   });
 
   it("disconnects a calendar through the authenticated server endpoint", async () => {
@@ -160,30 +132,6 @@ describe("Settings route", () => {
     await waitFor(() => expect(alertSpy).toHaveBeenCalledOnce());
     expect(getByText("Connected")).toBeTruthy();
     alertSpy.mockRestore();
-  });
-
-  it("renders the same markup on the first client render as on the server, then applies stored visibility", async () => {
-    localStorage.setItem("circular-time-calendar-visibility", JSON.stringify({ google: false }));
-    const page = (
-      <MemoryRouter>
-        <ThemeProvider>
-          <Settings
-            {...({
-              loaderData: { signInProviders: ["google"], connectedProviders: ["google"] },
-            } as unknown as Parameters<typeof Settings>[0])}
-          />
-        </ThemeProvider>
-      </MemoryRouter>
-    );
-    // The first client render (before effects) must agree with the server's,
-    // which cannot see localStorage and shows every connected calendar.
-    const firstRender = renderToString(page);
-    expect(firstRender).toMatch(/aria-label="Enable Google Calendar"[^>]*checked/);
-
-    const { getByLabelText } = render(page);
-    await waitFor(() =>
-      expect((getByLabelText("Enable Google Calendar") as HTMLInputElement).checked).toBe(false)
-    );
   });
 
   it("has a back link to the home route", () => {

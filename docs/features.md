@@ -13,7 +13,7 @@ Legend: ✅ done · 🟡 in progress · ⬜ not started · ⏸ deferred
 | Feature | Status | Origin | Notes |
 |---|---|---|---|
 | Circular timeline rendering (SVG arcs) | ✅ | carried over | `Circle` / `MultiCircle` in `app/components/timeline/`. |
-| Multiple rings on one circle (multi-schedule) | ✅ | planned | One ring per calendar, plus background grid rings, composed via `eventRingsForCalendars`. |
+| Multiple rings on one circle (multi-schedule) | ✅ | planned | One concentric ring band per visible stream with sources, composed via `streamRings`; overlapping events add concentric sub-lanes via `assignLanes` that dynamically widen the band inside the annulus. |
 | Day / Week / Month / Year view selector | ✅ | carried over | `SegmentedControl`; switching re-slices the full background grid and the event windows. |
 | Chronological slice ordering from the top | ✅ | planned | `slicesForView` + `eventSlicesForView` place slices from 12 o'clock. |
 | Interactive slices (tap/click a slice) | ✅ | planned | `onSliceClick` per slice wired through `Circle` and `MultiCircle`; decision documented in Milestone 1.4. |
@@ -30,7 +30,7 @@ Legend: ✅ done · 🟡 in progress · ⬜ not started · ⏸ deferred
 | Google Calendar integration | ✅ | planned | Server-side OAuth 2.0 authorization-code flow with PKCE and a confidential client secret (GCP Secret Manager); `GoogleCalendarProvider`. |
 | Outlook Calendar integration | ✅ | planned | Microsoft Graph; server-side OAuth 2.0 authorization-code flow with PKCE as a confidential web client (secret in GCP Secret Manager); `OutlookCalendarProvider`. |
 | Local calendar access | ⏸ | planned (re-scoped) | `.ics`/CalDAV import. Deferred — no test service available (Milestone 3.5). |
-| Per-calendar visibility filtering | ✅ | planned | `CalendarVisibilityStore` persists show/hide; settings toggles write through; timeline respects. |
+| Per-calendar visibility filtering | ✅ | planned | Per-account stream visibility (`Stream.visible`), toggled from `StreamLegend` via `POST /streams`; legacy browser `localStorage` visibility is cleared on load. |
 | Refresh policy | ✅ | planned | Past = manual refresh only; near-future (≤1 day) = auto on open once the cached copy is 15 minutes old. Runs server-side on whole UTC months, which every view shares, and fetches only months that are missing or stale. |
 | Secure credential storage | ✅ | planned | Provider OAuth tokens held only on the server, encrypted with AES-256-GCM under an application key and bound to their user and calendar connection; user identity in a signed HTTP-only session cookie; OAuth client secrets in GCP Secret Manager, never in the image. |
 
@@ -62,9 +62,9 @@ Legend: ✅ done · 🟡 in progress · ⬜ not started · ⏸ deferred
 | Light / dark mode | ✅ | carried over | vanilla-extract theme contract + `DarkModeToggle`. |
 | Responsive layout (mobile → large desktop) | ✅ | **new** | `TimelineLayout`: below 1024 px of available width one column (header, view selector and navigator, circle, then the panel sections); from 1024 px the controls join the header row and the panel sits beside the circle. The circle fills its column up to 560 px. The layout uses container queries, so it follows the space it is given. |
 | Day-long events on the arch | ✅ | **new** | Day view: all-day events, and time off that covers the whole day (Google out-of-office entries are always timed, 00:00–24:00), leave the ring and the agenda and appear as icons on an arch above the circle (birthday, time off, other; up to 5, then "+N") and as selectable chips in the All day section on every layout. Partial-day time off stays a timed event. Kinds come from provider metadata on every event: Google `eventType` (`birthday`, `outOfOffice`) and Outlook `showAs: oof`. Cached months stored before every event had a kind are refetched once. `app/lib/eventKindFixture.ts` checks raw provider data → drawn icon end to end (route test and story). A holiday kind waits for multiple-calendar support. |
-| Blank-period explanations | ✅ | **new** | When the timeline has nothing to show, it says why, in priority order: no calendars connected (Connect a source), all hidden (Choose calendars to show), a calendar needs reconnecting (Reconnect, which starts that provider's calendar connection; shown even when other calendars have events), a provider unavailable with nothing cached for the period (Try again, which reloads), or simply no events. The loader reports each failed calendar's reason: `reconnect-required` (missing, expired, revoked or rejected credentials, or a 401 from the provider) or `unavailable`. |
-| Day agenda | ✅ | **new** | Day view: the day's timed events in order with start time (24 h), slice colour, title and calendar. Today, past events are muted and the next event is marked "Up next"; narrow layouts show only upcoming events until expanded. Events that cross the day's edges show their clamped time and "started earlier" / "ends later". A row opens the same `EventDetail` as its slice. Built on the client only, since it depends on the browser's clock and time zone. |
-| Calendars legend | ✅ | **new** | `CalendarLegend` names the calendar behind each event ring by ring position (events keep their own colours). |
+| Blank-period explanations | ✅ | **new** | When the timeline has nothing to show, it says why, in priority order: no calendars connected (Connect a source), all streams hidden (turn one on in Streams), a calendar needs reconnecting (Reconnect, which starts that provider's calendar connection; shown even when other calendars have events), a provider unavailable with nothing cached for the period (Try again, which reloads), or simply no events. The loader reports each failed calendar's reason: `reconnect-required` (missing, expired, revoked or rejected credentials, or a 401 from the provider) or `unavailable`. |
+| Day agenda | ✅ | **new** | Day view: the day's timed events in order with start time (24 h), stream colour, title and calendar. Today, past events are muted and the next event is marked "Up next"; narrow layouts show only upcoming events until expanded. Events that cross the day's edges show their clamped time and "started earlier" / "ends later". A row opens the same `EventDetail` as its slice. Built on the client only, since it depends on the browser's clock and time zone. |
+| Streams legend | ✅ | **new** | `StreamLegend` lists streams in ring order with their theme palette swatch and an accessible on/off switch that posts `set-visible` to `/streams`. |
 | Typography | ✅ | **new** | Self-hosted Hanken Grotesk (UI) and IBM Plex Mono (numerals and times), Latin subset, preloaded, `font-display: optional` so text never shifts on font load. |
 
 ---
@@ -73,8 +73,8 @@ Legend: ✅ done · 🟡 in progress · ⬜ not started · ⏸ deferred
 
 | Feature | Status | Origin | Notes |
 |---|---|---|---|
-| Storybook for every component | ✅ | **new** | Stories for `Circle`, `MultiCircle`, `SegmentedControl`, `PeriodNavigator`, `DarkModeToggle`, `ThemeProvider`. |
-| Unit tests per component/module | ✅ | planned | 349 unit tests across timeline math, data layer, providers, hooks, and components. |
+| Storybook for every component | ✅ | **new** | Stories for `Circle`, `MultiCircle`, `StreamLegend`, `SegmentedControl`, `PeriodNavigator`, `DarkModeToggle`, `ThemeProvider`. |
+| Unit tests per component/module | ✅ | planned | 781 unit tests across timeline math, stream composition, data layer, providers, hooks, and components. |
 | Linting / formatting in CI | ✅ | carried over | CI enforces `typecheck`, `lint`, `format:check`, and `lint:md`. |
 | Two-tier design tokens | ✅ | **new** | Tier-1 primitives feed tier-2 semantic tokens; components reference semantic roles only (Milestone 7.1). |
 | Documented, stable component API | ✅ | planned | `Slice` / `CircleProps` / `MultiCircleProps` reviewed and JSDoc'd; single `index.ts` entry point; coupling test enforces extraction-readiness. |

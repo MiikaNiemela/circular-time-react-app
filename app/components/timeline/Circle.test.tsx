@@ -152,12 +152,19 @@ describe("Circle", () => {
     expect(path.getAttribute("stroke-opacity")).toBe("1");
   });
 
-  it("gap slices (no eventId) have strokeOpacity 0", () => {
+  it("gap slices (no eventId) have strokeOpacity 0 unless visible is true", () => {
     const { container } = render(
-      <Circle slices={[{ color: "grey", degrees: 180 }]} lineWidth={10} />
+      <Circle
+        slices={[
+          { color: "grey", degrees: 180 },
+          { color: "blue", degrees: 180, visible: true },
+        ]}
+        lineWidth={10}
+      />
     );
-    const path = container.querySelector("path")!;
-    expect(path.getAttribute("stroke-opacity")).toBe("0");
+    const paths = container.querySelectorAll("path");
+    expect(paths[0].getAttribute("stroke-opacity")).toBe("0");
+    expect(paths[1].getAttribute("stroke-opacity")).toBe("1");
   });
 
   // ---------------------------------------------------------------------------

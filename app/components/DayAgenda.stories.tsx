@@ -4,7 +4,7 @@ import { DayAgenda } from "./DayAgenda";
 import { layoutContainer } from "./TimelineLayout.css";
 import { dayAgenda } from "../lib/dayAgenda";
 import { eventWindow } from "../data/eventSlices";
-import { calendarLabel } from "./CalendarLegend";
+import { calendarLabel } from "../lib/calendarLabel";
 
 const at = (h: number, m = 0, d = 23) => new Date(2026, 5, d, h, m).toISOString();
 const DAY = eventWindow("day", new Date(2026, 5, 23));

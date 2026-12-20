@@ -64,6 +64,12 @@ export interface MultiCircleProps {
   hand?: CircleHand;
   /** Optional text in the centre, drawn above the hand. */
   centerLabel?: CircleCenterLabel;
+  /**
+   * Minimum outer diameter of the SVG coordinate frame in user units. Keeps
+   * the circle's scale stable even when an outer time-grid ring is hidden or
+   * stream sub-lanes expand.
+   */
+  viewportSize?: number;
 }
 
 /**
@@ -98,12 +104,13 @@ export function MultiCircle({
   hand,
   centerLabel,
   labelFontFamily,
+  viewportSize,
 }: MultiCircleProps) {
   const uid = useId();
 
   if (rings.length === 0) return null;
 
-  const maxSize = Math.max(...rings.map((r) => r.size));
+  const maxSize = Math.max(viewportSize ?? 0, ...rings.map((r) => r.size));
   const cx = maxSize / 2;
   const cy = maxSize / 2;
 

@@ -6,6 +6,7 @@
  */
 
 import { createThemeContract, createTheme } from "@vanilla-extract/css";
+import type { StreamColor } from "../data/streams";
 import { palette, space, fontSize, radius, font } from "./primitives";
 
 export const vars = createThemeContract({
@@ -36,6 +37,15 @@ export const vars = createThemeContract({
     allDayBirthday: null,
     allDayTimeOff: null,
     allDayOther: null,
+  },
+  /** Palette keys for stream rings, legend swatches and agenda dots. */
+  streamColor: {
+    blue: null,
+    teal: null,
+    violet: null,
+    amber: null,
+    rose: null,
+    green: null,
   },
   space: {
     xs: null,
@@ -105,5 +115,33 @@ export const darkColors = {
   allDayOther: palette.blue400,
 } as const;
 
-export const lightTheme = createTheme(vars, { color: lightColors, ...scaleTokens });
-export const darkTheme = createTheme(vars, { color: darkColors, ...scaleTokens });
+/** Light stream palette; exported so contrast can be tested. */
+export const lightStreamColors: Record<StreamColor, string> = {
+  blue: palette.blue600,
+  teal: palette.teal700,
+  violet: palette.violet600,
+  amber: palette.amber700,
+  rose: palette.rose600,
+  green: palette.green700,
+};
+
+/** Dark stream palette; exported so contrast can be tested. */
+export const darkStreamColors: Record<StreamColor, string> = {
+  blue: palette.blue400,
+  teal: palette.teal400,
+  violet: palette.violet400,
+  amber: palette.amber500,
+  rose: palette.rose400,
+  green: palette.green400,
+};
+
+export const lightTheme = createTheme(vars, {
+  color: lightColors,
+  streamColor: lightStreamColors,
+  ...scaleTokens,
+});
+export const darkTheme = createTheme(vars, {
+  color: darkColors,
+  streamColor: darkStreamColors,
+  ...scaleTokens,
+});

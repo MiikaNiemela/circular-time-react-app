@@ -21,7 +21,7 @@ graph TD
         end
 
         subgraph CS["Client Storage"]
-            ls["localStorage\ncalendar visibility · theme · time lapse"]
+            ls["localStorage\ntheme · time lapse"]
         end
     end
 
@@ -54,7 +54,7 @@ graph TD
     flow --> sess & sec & creds
     ld -->|"SSR render"| home & settings & signin
     home --> comps & lib
-    home -->|"read visibility"| ls
+    home -->|"POST /streams"| sec
     ld --> sec & dp
     dp -->|"access token"| creds
     creds --> oc
