@@ -419,6 +419,84 @@ describe("Home route — rendering", () => {
       fetchSpy.mockRestore();
     }
   });
+
+  it("revalidates if a background revalidation started before a visibility save committed is still loading", async () => {
+    let persistedVisible = true;
+    let resolveToggle!: (response: Response) => void;
+    let resolveRevalLoader: (() => void) | null = null;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveToggle = (response) => {
+            if (response.ok) persistedVisible = false;
+            resolve(response);
+          };
+        })
+    );
+    let callCount = 0;
+    const loaderSpy = vi.fn(async () => {
+      callCount += 1;
+      const snapshotVisible = persistedVisible;
+      if (callCount === 2) {
+        await new Promise<void>((resolve) => {
+          resolveRevalLoader = resolve;
+        });
+      }
+      return {
+        ...DEFAULT_LOADER_DATA,
+        // Surface the "Try again" button so the test can trigger background revalidation.
+        serverCalendars: [
+          {
+            calendarId: "google",
+            connectionId: "connection-1",
+            events: [],
+            fetchedRange: { start: "2026-06-20T00:00:00.000Z", end: "2026-06-21T00:00:00.000Z" },
+          },
+        ],
+        failedCalendars: [{ calendarId: "google", reason: "unavailable" as const }],
+        streams: [
+          { ...GOOGLE_STREAM, visible: snapshotVisible, calendarConnectionIds: ["connection-1"] },
+        ],
+      };
+    });
+    const HomeStub = createRoutesStub([
+      { path: "/", Component: Home, loader: loaderSpy },
+      { path: "/sign-in", Component: SignInStub },
+      { path: "/settings", Component: () => <div>Settings</div> },
+    ]);
+    try {
+      render(<HomeStub initialEntries={["/?ref=2026-06-20"]} />);
+
+      const toggle = (await screen.findByRole("switch", {
+        name: "Show Google Calendar",
+      })) as HTMLInputElement;
+      expect(toggle.checked).toBe(true);
+
+      // Trigger background revalidation ("Try again") first; its loader reads stale `visible: true`.
+      const tryAgain = await screen.findByRole("button", { name: "Try again" });
+      await act(async () => {
+        fireEvent.click(tryAgain);
+      });
+      await vi.waitFor(() => expect(resolveRevalLoader).not.toBeNull());
+
+      // While that background revalidation is in flight, hide the stream and let POST commit first.
+      fireEvent.click(toggle);
+      await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        resolveToggle(Response.json({ ok: true }));
+      });
+      // Let the pre-commit revalidation resolve; follow-up revalidation keeps `false`.
+      await act(async () => {
+        resolveRevalLoader!();
+      });
+
+      await vi.waitFor(() => expect(toggle.getAttribute("aria-disabled")).toBeNull());
+      await vi.waitFor(() => expect(loaderSpy).toHaveBeenCalledTimes(3));
+      expect(toggle.checked).toBe(false);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });
 
 describe("Home route — local day and current time", () => {
