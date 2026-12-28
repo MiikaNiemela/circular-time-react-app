@@ -273,6 +273,152 @@ describe("Home route — rendering", () => {
       fetchSpy.mockRestore();
     }
   });
+
+  it("preserves an in-flight visibility toggle when a period/view change reloads pre-save loader data", async () => {
+    let persistedVisible = true;
+    let resolveToggle!: (response: Response) => void;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveToggle = (response) => {
+            if (response.ok) persistedVisible = false;
+            resolve(response);
+          };
+        })
+    );
+    const loaderSpy = vi.fn(() => ({
+      ...DEFAULT_LOADER_DATA,
+      serverCalendars: [
+        {
+          calendarId: "google",
+          connectionId: "connection-1",
+          events: [GOOGLE_EVENT],
+          fetchedRange: { start: "2026-06-20T00:00:00.000Z", end: "2026-06-21T00:00:00.000Z" },
+        },
+      ],
+      streams: [
+        { ...GOOGLE_STREAM, visible: persistedVisible, calendarConnectionIds: ["connection-1"] },
+      ],
+    }));
+    const HomeStub = createRoutesStub([
+      { path: "/", Component: Home, loader: loaderSpy },
+      { path: "/sign-in", Component: SignInStub },
+      { path: "/settings", Component: () => <div>Settings</div> },
+    ]);
+    try {
+      render(<HomeStub initialEntries={["/?ref=2026-06-20"]} />);
+
+      const toggle = (await screen.findByRole("switch", {
+        name: "Show Google Calendar",
+      })) as HTMLInputElement;
+      expect(toggle.checked).toBe(true);
+      expect(loaderSpy).toHaveBeenCalledTimes(1);
+
+      // Start hiding the stream; POST /streams stays pending.
+      fireEvent.click(toggle);
+      await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+      expect(toggle.checked).toBe(false);
+      expect(toggle.getAttribute("aria-disabled")).toBe("true");
+
+      // Change view while the POST is still in flight; loader returns stale `visible: true`.
+      const weekButton = screen.getByRole("button", { name: "Week" });
+      await act(async () => {
+        fireEvent.click(weekButton);
+      });
+      await vi.waitFor(() => expect(weekButton.getAttribute("aria-pressed")).toBe("true"));
+      expect(loaderSpy).toHaveBeenCalledTimes(2);
+
+      // The optimistic `false` value must survive the stale loader refresh.
+      expect(toggle.checked).toBe(false);
+      expect(screen.queryByRole("button", { name: /^Ring \d+ segment/ })).toBeNull();
+
+      // POST succeeds: switch stays `false` and clears its pending state without another reload.
+      await act(async () => {
+        resolveToggle(Response.json({ ok: true }));
+      });
+      await vi.waitFor(() => expect(toggle.getAttribute("aria-disabled")).toBeNull());
+      expect(toggle.checked).toBe(false);
+      expect(screen.queryByRole("button", { name: /^Ring \d+ segment/ })).toBeNull();
+      expect(loaderSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("revalidates if a navigation started before a visibility save committed is still loading", async () => {
+    let persistedVisible = true;
+    let resolveToggle!: (response: Response) => void;
+    let resolveNavLoader: (() => void) | null = null;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveToggle = (response) => {
+            if (response.ok) persistedVisible = false;
+            resolve(response);
+          };
+        })
+    );
+    let callCount = 0;
+    const loaderSpy = vi.fn(async () => {
+      callCount += 1;
+      const snapshotVisible = persistedVisible;
+      if (callCount === 2) {
+        await new Promise<void>((resolve) => {
+          resolveNavLoader = resolve;
+        });
+      }
+      return {
+        ...DEFAULT_LOADER_DATA,
+        serverCalendars: [
+          {
+            calendarId: "google",
+            connectionId: "connection-1",
+            events: [GOOGLE_EVENT],
+            fetchedRange: { start: "2026-06-20T00:00:00.000Z", end: "2026-06-21T00:00:00.000Z" },
+          },
+        ],
+        streams: [
+          { ...GOOGLE_STREAM, visible: snapshotVisible, calendarConnectionIds: ["connection-1"] },
+        ],
+      };
+    });
+    const HomeStub = createRoutesStub([
+      { path: "/", Component: Home, loader: loaderSpy },
+      { path: "/sign-in", Component: SignInStub },
+      { path: "/settings", Component: () => <div>Settings</div> },
+    ]);
+    try {
+      render(<HomeStub initialEntries={["/?ref=2026-06-20"]} />);
+
+      const toggle = (await screen.findByRole("switch", {
+        name: "Show Google Calendar",
+      })) as HTMLInputElement;
+      expect(toggle.checked).toBe(true);
+
+      // Start hiding the stream; POST /streams stays pending.
+      fireEvent.click(toggle);
+      await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+
+      // Start a navigation whose loader reads the pre-commit `visible: true` and stays in flight.
+      fireEvent.click(screen.getByRole("button", { name: "Week" }));
+      await vi.waitFor(() => expect(resolveNavLoader).not.toBeNull());
+
+      // POST commits and resolves while the stale navigation loader is still in flight.
+      await act(async () => {
+        resolveToggle(Response.json({ ok: true }));
+      });
+      // Now let the pre-commit loader finish; the triggered revalidation keeps `false`.
+      await act(async () => {
+        resolveNavLoader!();
+      });
+
+      await vi.waitFor(() => expect(toggle.getAttribute("aria-disabled")).toBeNull());
+      await vi.waitFor(() => expect(toggle.checked).toBe(false));
+      expect(screen.queryByRole("button", { name: /^Ring \d+ segment/ })).toBeNull();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });
 
 describe("Home route — local day and current time", () => {

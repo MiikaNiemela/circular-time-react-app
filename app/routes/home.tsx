@@ -1,6 +1,13 @@
 import type { Route } from "./+types/home";
-import { useState, useMemo } from "react";
-import { Link, redirect, useLoaderData, useRevalidator, useSearchParams } from "react-router";
+import { useState, useMemo, useEffect, useRef } from "react";
+import {
+  Link,
+  redirect,
+  useLoaderData,
+  useNavigation,
+  useRevalidator,
+  useSearchParams,
+} from "react-router";
 import { MultiCircle } from "../components/timeline";
 import { SegmentedControl, type TimeView } from "../components/SegmentedControl";
 import { PeriodNavigator } from "../components/PeriodNavigator";
@@ -140,15 +147,29 @@ export default function Home() {
   const [streams, setStreams] = useState<Stream[]>(() =>
     devFixture ? getDevFixtureStreams() : (loaderStreams ?? [])
   );
+  const [pendingVisibility, setPendingVisibility] = useState<ReadonlyMap<string, boolean>>(
+    () => new Map()
+  );
   const [syncedSource, setSyncedSource] = useState<{
     devFixture: boolean;
     loaderStreams: Stream[] | undefined;
   }>({ devFixture, loaderStreams });
-  if (syncedSource.devFixture !== devFixture || syncedSource.loaderStreams !== loaderStreams) {
+  if (
+    syncedSource.devFixture !== devFixture ||
+    (!devFixture && syncedSource.loaderStreams !== loaderStreams)
+  ) {
     setSyncedSource({ devFixture, loaderStreams });
-    setStreams(devFixture ? getDevFixtureStreams() : (loaderStreams ?? []));
+    setStreams(
+      devFixture
+        ? getDevFixtureStreams()
+        : (loaderStreams ?? []).map((stream) =>
+            pendingVisibility.has(stream.id)
+              ? { ...stream, visible: pendingVisibility.get(stream.id)! }
+              : stream
+          )
+    );
   }
-  const [pendingStreamIds, setPendingStreamIds] = useState<ReadonlySet<string>>(() => new Set());
+  const pendingStreamIds = useMemo(() => new Set(pendingVisibility.keys()), [pendingVisibility]);
 
   const activeCalendars = useMemo(
     () => (devFixture ? getDevFixtureCalendars(reference, view) : serverCalendars),
@@ -260,14 +281,19 @@ export default function Home() {
     [now, serverCalendars.length, devFixture, visibleCalendars, failedCalendars, view, reference]
   );
   const revalidator = useRevalidator();
+  const navigation = useNavigation();
+  const navigationStateRef = useRef(navigation.state);
+  useEffect(() => {
+    navigationStateRef.current = navigation.state;
+  }, [navigation.state]);
 
   async function handleStreamToggle(streamId: string, visible: boolean) {
     const previousVisible = !visible;
     setStreams((prev) => prev.map((s) => (s.id === streamId ? { ...s, visible } : s)));
     if (devFixture) return;
-    setPendingStreamIds((prev) => {
-      const next = new Set(prev);
-      next.add(streamId);
+    setPendingVisibility((prev) => {
+      const next = new Map(prev);
+      next.set(streamId, visible);
       return next;
     });
     try {
@@ -277,14 +303,21 @@ export default function Home() {
         body: JSON.stringify({ intent: "set-visible", streamId, visible }),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      // Ensure the confirmed state sticks even if a loader snapshot arrived mid-flight.
+      setStreams((prev) => prev.map((s) => (s.id === streamId ? { ...s, visible } : s)));
+      if (navigationStateRef.current === "loading") {
+        // A navigation started before this mutation committed may still land with
+        // pre-save visibility; revalidate once so server state wins cleanly.
+        revalidator.revalidate();
+      }
     } catch {
       // Revert only to the confirmed pre-toggle value (not a stale initial loader value).
       setStreams((prev) =>
         prev.map((s) => (s.id === streamId ? { ...s, visible: previousVisible } : s))
       );
     } finally {
-      setPendingStreamIds((prev) => {
-        const next = new Set(prev);
+      setPendingVisibility((prev) => {
+        const next = new Map(prev);
         next.delete(streamId);
         return next;
       });
