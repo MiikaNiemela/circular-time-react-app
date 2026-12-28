@@ -282,10 +282,11 @@ export default function Home() {
   );
   const revalidator = useRevalidator();
   const navigation = useNavigation();
-  const navigationStateRef = useRef(navigation.state);
+  const loaderBusy = navigation.state !== "idle" || revalidator.state !== "idle";
+  const loaderBusyRef = useRef(loaderBusy);
   useEffect(() => {
-    navigationStateRef.current = navigation.state;
-  }, [navigation.state]);
+    loaderBusyRef.current = loaderBusy;
+  }, [loaderBusy]);
 
   async function handleStreamToggle(streamId: string, visible: boolean) {
     const previousVisible = !visible;
@@ -305,9 +306,10 @@ export default function Home() {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       // Ensure the confirmed state sticks even if a loader snapshot arrived mid-flight.
       setStreams((prev) => prev.map((s) => (s.id === streamId ? { ...s, visible } : s)));
-      if (navigationStateRef.current === "loading") {
-        // A navigation started before this mutation committed may still land with
-        // pre-save visibility; revalidate once so server state wins cleanly.
+      if (loaderBusyRef.current) {
+        // A navigation or background revalidation started before this mutation
+        // committed may still land with pre-save visibility; revalidate once so
+        // server state wins cleanly.
         revalidator.revalidate();
       }
     } catch {
