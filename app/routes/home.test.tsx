@@ -450,7 +450,7 @@ describe("Home route — rendering", () => {
             calendarId: "google",
             connectionId: "connection-1",
             events: [],
-            fetchedRange: { start: "2026-06-20T00:00:00.000Z", end: "2026-06-21T00:00:00.000Z" },
+            fetchedRange: null,
           },
         ],
         failedCalendars: [{ calendarId: "google", reason: "unavailable" as const }],
