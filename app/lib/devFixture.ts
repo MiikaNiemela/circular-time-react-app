@@ -4,6 +4,7 @@
  */
 
 import type { TimeView } from "../components/SegmentedControl";
+import type { Stream } from "../data/streams";
 import type { CalendarEvent, CalendarEventData } from "./calendarTimeline";
 import { eventWindow } from "../data";
 
@@ -95,6 +96,31 @@ export function getDevFixtureCalendars(
       fetchedRange,
       // templateOffset=2, colorOffset=2, timeOffset=+3h: starts at Sync, green, afternoon-shifted
       events: createEventsForCalendar("dev-outlook", rangeStart, rangeEnd, 2, 2, 180),
+    },
+  ];
+}
+
+/**
+ * Default streams matching {@link getDevFixtureCalendars} so development builds
+ * without a session render and toggle streams just like a signed-in account.
+ * Always returns [] in production builds.
+ */
+export function getDevFixtureStreams(): Stream[] {
+  if (import.meta.env.PROD) return [];
+  return [
+    {
+      id: "dev-google",
+      name: "Google Calendar (sample)",
+      color: "blue",
+      visible: true,
+      calendarConnectionIds: ["dev-google"],
+    },
+    {
+      id: "dev-outlook",
+      name: "Outlook (sample)",
+      color: "teal",
+      visible: true,
+      calendarConnectionIds: ["dev-outlook"],
     },
   ];
 }

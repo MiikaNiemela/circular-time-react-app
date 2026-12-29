@@ -133,7 +133,7 @@ Streams (`docs/decisions/streams.md`) are stored per account in `Stream` and `St
 - a CHECK constraint tying a source's kind to its reference;
 - a unique calendar reference, so a calendar feeds one stream.
 
-`ensureDefaultStreams` gives each calendar connection its own stream the first time it is seen, and is read-only afterwards. `POST /streams` applies one change at a time in a serializable transaction that retries a lost race. Step 1 serves streams from the loader; the timeline draws them from step 2.
+`ensureDefaultStreams` gives each calendar connection its own stream the first time it is seen, and is read-only afterwards. `POST /streams` applies one change at a time in a serializable transaction that retries a lost race. The timeline renders visible streams with sources through `streamRings` (`app/lib/calendarTimeline.ts`), which checks combined source coverage, splits overlapping events into concentric sub-lanes via `assignLanes`, resolves each stream's palette key through theme tokens (`vars.streamColor`), colours agenda dots to match, and toggles visibility through `StreamLegend`.
 
 ## Testing strategy
 

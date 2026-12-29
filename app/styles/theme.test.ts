@@ -1,6 +1,15 @@
 import { describe, it, expect } from "vitest";
-import { vars, lightTheme, darkTheme, lightColors, darkColors } from "./theme.css";
+import {
+  vars,
+  lightTheme,
+  darkTheme,
+  lightColors,
+  darkColors,
+  lightStreamColors,
+  darkStreamColors,
+} from "./theme.css";
 import { palette, space, fontSize, radius, font } from "./primitives";
+import { STREAM_COLORS } from "../data/streams";
 
 describe("theme contract", () => {
   it("lightTheme and darkTheme produce distinct class names", () => {
@@ -38,6 +47,12 @@ describe("theme contract", () => {
     expect(vars.fontSize).toHaveProperty("xl");
     expect(vars.radius).toHaveProperty("full");
   });
+
+  it("vars exposes a token for every stream palette key", () => {
+    for (const key of STREAM_COLORS) {
+      expect(vars.streamColor).toHaveProperty(key);
+    }
+  });
 });
 
 describe("design primitives (tier 1)", () => {
@@ -70,10 +85,24 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** Alpha-blends `fg` over `bg` (#rrggbb) at `alpha` (0–1), as SVG strokeOpacity does. */
+function blend(fg: string, bg: string, alpha: number): string {
+  const hex = [1, 3, 5]
+    .map((i) => {
+      const f = parseInt(fg.slice(i, i + 2), 16);
+      const b = parseInt(bg.slice(i, i + 2), 16);
+      return Math.round(f * alpha + b * (1 - alpha))
+        .toString(16)
+        .padStart(2, "0");
+    })
+    .join("");
+  return `#${hex}`;
+}
+
 describe.each([
-  ["light", lightColors],
-  ["dark", darkColors],
-])("%s theme contrast (WCAG AA)", (_name, colors) => {
+  ["light", lightColors, lightStreamColors],
+  ["dark", darkColors, darkStreamColors],
+])("%s theme contrast (WCAG AA)", (_name, colors, streamColors) => {
   it("text and muted text reach 4.5:1 on the background", () => {
     expect(contrast(colors.text, colors.background)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(colors.textMuted, colors.background)).toBeGreaterThanOrEqual(4.5);
@@ -107,6 +136,17 @@ describe.each([
     "the %s icon reaches the 3:1 non-text contrast on the background",
     (role) => {
       expect(contrast(colors[role], colors.background)).toBeGreaterThanOrEqual(3);
+    }
+  );
+
+  it.each(STREAM_COLORS)(
+    "stream colour %s reaches 3:1 contrast against the background and the ring track",
+    (key) => {
+      // MultiCircle draws the ring track as currentColor (text) at 0.06 opacity over background.
+      const ringTrack = blend(colors.text, colors.background, 0.06);
+      expect(contrast(streamColors[key], colors.background)).toBeGreaterThanOrEqual(3);
+      expect(contrast(streamColors[key], ringTrack)).toBeGreaterThanOrEqual(3);
+      expect(contrast(streamColors[key], colors.surface)).toBeGreaterThanOrEqual(3);
     }
   );
 });

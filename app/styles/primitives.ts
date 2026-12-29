@@ -34,6 +34,13 @@ export const palette = {
   blue300: "#93c5fd",
   amber500: "#f59e0b",
   amber700: "#b45309",
+  teal400: "#2dd4bf",
+  teal700: "#0f766e",
+  violet400: "#a78bfa",
+  violet600: "#7c3aed",
+  rose400: "#fb7185",
+  rose600: "#e11d48",
+  green400: "#4ade80",
   green700: "#15803d",
   red600: "#dc2626",
   /** Translucent black for elevation shadows. */

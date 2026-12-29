@@ -43,6 +43,14 @@ export const content = style({
   maxWidth: "600px",
   margin: "0 auto",
   padding: vars.space.lg,
+  display: "flex",
+  flexDirection: "column",
+  gap: vars.space.lg,
+});
+
+export const section = style({
+  display: "flex",
+  flexDirection: "column",
 });
 
 export const sectionTitle = style({
@@ -69,6 +77,7 @@ export const calendarList = style({
 export const calendarItem = style({
   display: "flex",
   alignItems: "center",
+  flexWrap: "wrap",
   gap: vars.space.md,
   padding: vars.space.md,
   background: vars.color.surface,
@@ -82,7 +91,7 @@ export const calendarIcon = style({
 });
 
 export const calendarInfo = style({
-  flex: 1,
+  flex: "1 1 140px",
   minWidth: 0,
 });
 
@@ -102,7 +111,45 @@ export const calendarActions = style({
   display: "flex",
   alignItems: "center",
   gap: vars.space.sm,
-  flexShrink: 0,
+  flex: "0 1 auto",
+  flexWrap: "wrap",
+  minWidth: 0,
+  maxWidth: "100%",
+});
+
+export const streamSelectLabel = style({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: vars.space.xs,
+  fontSize: vars.fontSize.sm,
+  color: vars.color.textMuted,
+  minWidth: 0,
+  maxWidth: "100%",
+});
+
+export const streamSelect = style({
+  maxWidth: "12rem",
+  minWidth: 0,
+  flex: "0 1 auto",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  padding: `${vars.space.xs} ${vars.space.sm}`,
+  borderRadius: vars.radius.sm,
+  border: `1px solid ${vars.color.border}`,
+  background: vars.color.background,
+  color: vars.color.text,
+  fontFamily: vars.font.body,
+  fontSize: vars.fontSize.sm,
+  selectors: {
+    "&:disabled, &[aria-disabled='true']": {
+      opacity: 0.4,
+      cursor: "not-allowed",
+    },
+  },
+  ":focus-visible": {
+    outline: `2px solid ${vars.color.accent}`,
+    outlineOffset: "2px",
+  },
 });
 
 export const connectButton = style({
