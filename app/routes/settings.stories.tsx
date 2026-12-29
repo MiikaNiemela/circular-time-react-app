@@ -32,20 +32,30 @@ const SignedInSettingsStub = createRoutesStub([
   },
 ]);
 
-/** Settings for an account that can sign in with Google and Microsoft. */
-const TwoIdentitiesSettingsStub = createRoutesStub([
-  { path: "/", Component: HomeStub },
-  {
-    path: "/settings",
-    Component: Settings as never,
-    loader: () => ({
-      signInProviders: ["google", "outlook"],
-      connectedProviders: [],
-      calendarConnections: [],
-      streams: [],
-    }),
-  },
-]);
+/** Stateful stub supporting identity removal + revalidation in Storybook. */
+function makeTwoIdentitiesStub() {
+  let signInProviders = ["google", "outlook"];
+
+  const remove = (provider: string) => {
+    signInProviders = signInProviders.filter((p) => p !== provider);
+  };
+
+  const Stub = createRoutesStub([
+    { path: "/", Component: HomeStub },
+    {
+      path: "/settings",
+      Component: Settings as never,
+      loader: () => ({
+        signInProviders,
+        connectedProviders: [],
+        calendarConnections: [],
+        streams: [],
+      }),
+    },
+  ]);
+
+  return { Stub, remove };
+}
 
 /** Stateful stub supporting full POST /streams interactions in Storybook. */
 function makeStreamManagementStub(
@@ -223,11 +233,12 @@ export const ManageStreams: Story = {
     const canvas = within(canvasElement);
     const list = await canvas.findByRole("list", { name: "Streams" });
 
-    // Reorder Personal above Work.
+    // Reorder Personal above Work (reaches top boundary -> focus moves to Move down).
     await userEvent.click(within(list).getByRole("button", { name: "Move up: Personal" }));
     await expect(
       (within(list).getAllByRole("textbox") as HTMLInputElement[]).map((el) => el.value)
     ).toEqual(["Personal", "Work"]);
+    await expect(within(list).getByRole("button", { name: "Move down: Personal" })).toHaveFocus();
 
     // Assign Outlook into Work, leaving Personal empty ("No calendars" + Delete).
     const outlookSelect = canvas.getByRole("combobox", {
@@ -268,6 +279,8 @@ export const SignInAccounts: Story = {
   },
 };
 
+let activeRemoveIdentity: ((provider: string) => void) | null = null;
+
 /**
  * An account that can sign in with Google and Microsoft. Each has Remove;
  * removing Microsoft (the server is stubbed to accept) leaves Google as the
@@ -276,12 +289,24 @@ export const SignInAccounts: Story = {
 export const RemoveSignInAccount: Story = {
   beforeEach: () => {
     const original = window.fetch;
-    window.fetch = async () => new Response(JSON.stringify({ ok: true }));
+    window.fetch = async (input, init) => {
+      if (String(input) === "/auth/sign-in-identity-removal" && init?.body) {
+        const { provider } = JSON.parse(String(init.body)) as { provider: string };
+        activeRemoveIdentity?.(provider);
+        return new Response(JSON.stringify({ ok: true }));
+      }
+      return original(input, init);
+    };
     return () => {
+      activeRemoveIdentity = null;
       window.fetch = original;
     };
   },
-  render: () => <TwoIdentitiesSettingsStub initialEntries={["/settings"]} />,
+  render: () => {
+    const { Stub, remove } = makeTwoIdentitiesStub();
+    activeRemoveIdentity = remove;
+    return <Stub initialEntries={["/settings"]} />;
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const list = await canvas.findByRole("list", { name: "Sign-in accounts" });

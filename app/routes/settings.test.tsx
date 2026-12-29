@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, render, fireEvent, waitFor, within } from "@testing-library/react";
 import { createRoutesStub } from "react-router";
 import type { Stream } from "../data/streams";
 
@@ -328,6 +328,86 @@ describe("Settings route — streams management", () => {
     expect(toggle.checked).toBe(true);
     alertSpy.mockRestore();
   });
+
+  it("keeps the stream selector disabled until loader revalidation completes after choosing New stream…", async () => {
+    let persistedStreams: Stream[] = [
+      {
+        id: "stream-1",
+        name: "Google Calendar",
+        color: "blue",
+        visible: true,
+        calendarConnectionIds: ["conn-1"],
+      },
+    ];
+    let resolveRevalidation: (() => void) | null = null;
+    let loaderCalls = 0;
+
+    fetchMock.mockImplementation(async (input, init) => {
+      if (String(input) === "/streams" && init?.body) {
+        persistedStreams = [
+          { ...persistedStreams[0], calendarConnectionIds: [] },
+          {
+            id: "stream-new",
+            name: "Google Calendar",
+            color: "teal",
+            visible: true,
+            calendarConnectionIds: ["conn-1"],
+          },
+        ];
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    });
+
+    const loaderSpy = vi.fn(async () => {
+      loaderCalls += 1;
+      if (loaderCalls === 2) {
+        await new Promise<void>((resolve) => {
+          resolveRevalidation = resolve;
+        });
+      }
+      return {
+        signInProviders: ["google"],
+        connectedProviders: ["google"],
+        calendarConnections: [{ id: "conn-1", provider: "google" }],
+        streams: persistedStreams,
+      };
+    });
+
+    const Stub = createRoutesStub([
+      { path: "/", Component: () => <div>Home</div> },
+      { path: "/settings", Component: Settings as never, loader: loaderSpy },
+    ]);
+    const view = render(
+      <ThemeProvider>
+        <Stub initialEntries={["/settings"]} />
+      </ThemeProvider>
+    );
+    await view.findByRole("heading", { name: "Settings" });
+
+    const select = view.getByRole("combobox", {
+      name: "Stream for Google Calendar",
+    }) as HTMLSelectElement;
+    expect(select.value).toBe("stream-1");
+    expect(select.disabled).toBe(false);
+
+    // Choose "New stream…": POST succeeds, loader revalidation stays in flight.
+    fireEvent.change(select, { target: { value: "__new__" } });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(resolveRevalidation).not.toBeNull());
+
+    // Selector remains disabled and ignores duplicate changes until revalidation lands.
+    expect(select.disabled).toBe(true);
+    fireEvent.change(select, { target: { value: "__new__" } });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveRevalidation!();
+    });
+
+    await waitFor(() => expect(select.disabled).toBe(false));
+    expect(select.value).toBe("stream-new");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("Settings route — sign-in accounts", () => {
@@ -385,6 +465,84 @@ describe("Settings route — sign-in accounts", () => {
       body: JSON.stringify({ provider: "outlook" }),
     });
     vi.unstubAllGlobals();
+  });
+
+  it("revalidates after identity removal so an earlier in-flight stream revalidation cannot restore it", async () => {
+    let persistedProviders = ["google", "outlook"];
+    let persistedVisible = true;
+    let resolveStaleLoader: (() => void) | null = null;
+    let loaderCalls = 0;
+
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "/streams") {
+        persistedVisible = false;
+      } else if (String(input) === "/auth/sign-in-identity-removal") {
+        persistedProviders = ["google"];
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const loaderSpy = vi.fn(async () => {
+      loaderCalls += 1;
+      const snapshotProviders = [...persistedProviders];
+      const snapshotVisible = persistedVisible;
+      if (loaderCalls === 2) {
+        await new Promise<void>((resolve) => {
+          resolveStaleLoader = resolve;
+        });
+      }
+      return {
+        signInProviders: snapshotProviders,
+        connectedProviders: ["google"],
+        calendarConnections: [{ id: "conn-1", provider: "google" }],
+        streams: [
+          {
+            id: "stream-1",
+            name: "Google Calendar",
+            color: "blue" as const,
+            visible: snapshotVisible,
+            calendarConnectionIds: ["conn-1"],
+          },
+        ],
+      };
+    });
+
+    const Stub = createRoutesStub([
+      { path: "/", Component: () => <div>Home</div> },
+      { path: "/settings", Component: Settings as never, loader: loaderSpy },
+    ]);
+    try {
+      const view = render(
+        <ThemeProvider>
+          <Stub initialEntries={["/settings"]} />
+        </ThemeProvider>
+      );
+      await view.findByRole("heading", { name: "Settings" });
+
+      // 1. Trigger a stream revalidation whose loader snapshots both identities before removal.
+      fireEvent.click(view.getByRole("switch", { name: "Show Google Calendar" }));
+      await waitFor(() => expect(resolveStaleLoader).not.toBeNull());
+
+      // 2. While that loader is still in flight, remove the Microsoft sign-in identity.
+      fireEvent.click(
+        view.getByRole("button", { name: "Remove Microsoft (Outlook) sign-in account" })
+      );
+      await waitFor(() => expect(loaderSpy).toHaveBeenCalledTimes(3));
+
+      // 3. Let the older, pre-removal loader resolve afterward.
+      await act(async () => {
+        resolveStaleLoader!();
+      });
+
+      // The superseding revalidation wins: Microsoft stays unlinked and Google is the only account.
+      expect(
+        await view.findByRole("button", { name: "Link Microsoft (Outlook) account" })
+      ).toBeTruthy();
+      expect(view.queryByRole("button", { name: "Remove Google sign-in account" })).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("keeps the account listed and explains when the server refuses", async () => {

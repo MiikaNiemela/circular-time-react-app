@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MAX_STREAM_NAME, type Stream } from "../data/streams";
 import { vars } from "../styles/theme.css";
 import {
@@ -65,12 +65,48 @@ function StreamRow({
     setDraft(stream.name);
   }
 
+  const upButtonRef = useRef<HTMLButtonElement>(null);
+  const downButtonRef = useRef<HTMLButtonElement>(null);
+  const pendingMoveRef = useRef<{ direction: "up" | "down"; fromIndex: number } | null>(null);
+
+  useEffect(() => {
+    const pending = pendingMoveRef.current;
+    if (!pending || index === pending.fromIndex) return;
+    pendingMoveRef.current = null;
+
+    const active = document.activeElement;
+    const focusStillHereOrDropped =
+      active === null ||
+      active === document.body ||
+      active === upButtonRef.current ||
+      active === downButtonRef.current;
+    if (!focusStillHereOrDropped) return;
+
+    if (pending.direction === "up") {
+      (index === 0 ? downButtonRef.current : upButtonRef.current)?.focus();
+    } else {
+      (index === total - 1 ? upButtonRef.current : downButtonRef.current)?.focus();
+    }
+  }, [index, total]);
+
+  function handleMoveBlur(e: React.FocusEvent<HTMLButtonElement>) {
+    if (
+      e.relatedTarget &&
+      e.relatedTarget !== upButtonRef.current &&
+      e.relatedTarget !== downButtonRef.current
+    ) {
+      pendingMoveRef.current = null;
+    }
+  }
+
   const trimmed = draft.trim();
   const canSave = !busy && trimmed.length > 0 && trimmed !== stream.name;
   const isEmpty = stream.calendarConnectionIds.length === 0;
   const sourcesText = isEmpty
     ? "No calendars"
     : stream.calendarConnectionIds.map(calendarName).join(", ");
+  const atTop = index === 0;
+  const atBottom = index === total - 1;
 
   return (
     <li className={row}>
@@ -103,19 +139,37 @@ function StreamRow({
         </form>
         <div className={controls}>
           <button
+            ref={upButtonRef}
             type="button"
             className={actionButton}
-            disabled={busy || index === 0}
-            onClick={() => onMove(stream.id, "up")}
+            disabled={atTop}
+            aria-disabled={busy && !atTop ? true : undefined}
+            onClick={(e) => {
+              if (busy || atTop) return;
+              if (document.activeElement === e.currentTarget) {
+                pendingMoveRef.current = { direction: "up", fromIndex: index };
+              }
+              onMove(stream.id, "up");
+            }}
+            onBlur={handleMoveBlur}
             aria-label={`Move up: ${stream.name}`}
           >
             Move up
           </button>
           <button
+            ref={downButtonRef}
             type="button"
             className={actionButton}
-            disabled={busy || index === total - 1}
-            onClick={() => onMove(stream.id, "down")}
+            disabled={atBottom}
+            aria-disabled={busy && !atBottom ? true : undefined}
+            onClick={(e) => {
+              if (busy || atBottom) return;
+              if (document.activeElement === e.currentTarget) {
+                pendingMoveRef.current = { direction: "down", fromIndex: index };
+              }
+              onMove(stream.id, "down");
+            }}
+            onBlur={handleMoveBlur}
             aria-label={`Move down: ${stream.name}`}
           >
             Move down

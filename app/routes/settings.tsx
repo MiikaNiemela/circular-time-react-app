@@ -102,6 +102,7 @@ export default function Settings({ loaderData }: Partial<Route.ComponentProps> =
   );
   const [streams, setStreams] = useState<Stream[]>(() => loaderData?.streams ?? []);
   const [busy, setBusy] = useState(false);
+  const streamsBusy = busy || revalidator.state !== "idle";
 
   // Sync local state whenever the loader revalidates with fresh server data.
   const [syncedLoader, setSyncedLoader] = useState(loaderData);
@@ -120,7 +121,8 @@ export default function Settings({ loaderData }: Partial<Route.ComponentProps> =
     return provider ? calendarLabel(provider) : connectionId;
   }
 
-  async function postStreamChange(change: StreamChange): Promise<boolean> {
+  async function runStreamChange(change: StreamChange, applyLocal?: () => void): Promise<boolean> {
+    if (streamsBusy) return false;
     setBusy(true);
     try {
       const response = await fetch("/streams", {
@@ -132,6 +134,8 @@ export default function Settings({ loaderData }: Partial<Route.ComponentProps> =
         alert("Unable to update streams. Try again.");
         return false;
       }
+      applyLocal?.();
+      void revalidator.revalidate();
       return true;
     } catch {
       alert("Unable to update streams. Try again.");
@@ -142,46 +146,48 @@ export default function Settings({ loaderData }: Partial<Route.ComponentProps> =
   }
 
   async function handleRename(streamId: string, name: string) {
-    if (!(await postStreamChange({ intent: "rename", streamId, name }))) return;
-    setStreams((prev) => prev.map((s) => (s.id === streamId ? { ...s, name } : s)));
-    void revalidator.revalidate();
+    await runStreamChange({ intent: "rename", streamId, name }, () =>
+      setStreams((prev) => prev.map((s) => (s.id === streamId ? { ...s, name } : s)))
+    );
   }
 
   async function handleMove(streamId: string, direction: "up" | "down") {
-    if (!(await postStreamChange({ intent: "move", streamId, direction }))) return;
-    setStreams((prev) => {
-      const index = prev.findIndex((s) => s.id === streamId);
-      return index === -1 ? prev : moveItem(prev, index, direction);
-    });
-    void revalidator.revalidate();
+    await runStreamChange({ intent: "move", streamId, direction }, () =>
+      setStreams((prev) => {
+        const index = prev.findIndex((s) => s.id === streamId);
+        return index === -1 ? prev : moveItem(prev, index, direction);
+      })
+    );
   }
 
   async function handleToggleVisible(streamId: string, visible: boolean) {
-    if (!(await postStreamChange({ intent: "set-visible", streamId, visible }))) return;
-    setStreams((prev) => prev.map((s) => (s.id === streamId ? { ...s, visible } : s)));
-    void revalidator.revalidate();
+    await runStreamChange({ intent: "set-visible", streamId, visible }, () =>
+      setStreams((prev) => prev.map((s) => (s.id === streamId ? { ...s, visible } : s)))
+    );
   }
 
   async function handleDelete(streamId: string) {
-    if (!(await postStreamChange({ intent: "delete", streamId }))) return;
-    setStreams((prev) => prev.filter((s) => s.id !== streamId));
-    void revalidator.revalidate();
+    await runStreamChange({ intent: "delete", streamId }, () =>
+      setStreams((prev) => prev.filter((s) => s.id !== streamId))
+    );
   }
 
   async function handleAssign(calendarConnectionId: string, targetValue: string) {
     const streamId = targetValue === NEW_STREAM_OPTION ? null : targetValue;
-    if (!(await postStreamChange({ intent: "assign", calendarConnectionId, streamId }))) return;
-    if (streamId !== null) {
-      setStreams((prev) =>
-        prev.map((s) => {
-          const without = s.calendarConnectionIds.filter((id) => id !== calendarConnectionId);
-          return s.id === streamId
-            ? { ...s, calendarConnectionIds: [...without, calendarConnectionId] }
-            : { ...s, calendarConnectionIds: without };
-        })
-      );
-    }
-    void revalidator.revalidate();
+    await runStreamChange(
+      { intent: "assign", calendarConnectionId, streamId },
+      streamId === null
+        ? undefined
+        : () =>
+            setStreams((prev) =>
+              prev.map((s) => {
+                const without = s.calendarConnectionIds.filter((id) => id !== calendarConnectionId);
+                return s.id === streamId
+                  ? { ...s, calendarConnectionIds: [...without, calendarConnectionId] }
+                  : { ...s, calendarConnectionIds: without };
+              })
+            )
+    );
   }
 
   async function removeSignInIdentity(id: string, name: string) {
@@ -206,6 +212,7 @@ export default function Settings({ loaderData }: Partial<Route.ComponentProps> =
       return;
     }
     setSignInProviders((ps) => (ps ? ps.filter((p) => p !== id) : ps));
+    void revalidator.revalidate();
   }
 
   async function disconnect(providerId: string) {
@@ -311,7 +318,7 @@ export default function Settings({ loaderData }: Partial<Route.ComponentProps> =
               onMove={handleMove}
               onToggleVisible={handleToggleVisible}
               onDelete={handleDelete}
-              busy={busy}
+              busy={streamsBusy}
             />
           </section>
         )}
@@ -343,7 +350,7 @@ export default function Settings({ loaderData }: Partial<Route.ComponentProps> =
                               className={streamSelect}
                               aria-label={`Stream for ${provider.name}`}
                               value={assignedStream?.id ?? ""}
-                              disabled={busy}
+                              disabled={streamsBusy}
                               onChange={(e) => handleAssign(connection.id, e.target.value)}
                             >
                               {streams.map((stream) => (
