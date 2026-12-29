@@ -140,9 +140,11 @@ export const streamSelect = style({
   color: vars.color.text,
   fontFamily: vars.font.body,
   fontSize: vars.fontSize.sm,
-  ":disabled": {
-    opacity: 0.4,
-    cursor: "not-allowed",
+  selectors: {
+    "&:disabled, &[aria-disabled='true']": {
+      opacity: 0.4,
+      cursor: "not-allowed",
+    },
   },
   ":focus-visible": {
     outline: `2px solid ${vars.color.accent}`,

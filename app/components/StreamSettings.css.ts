@@ -53,6 +53,9 @@ export const nameInput = style({
   color: vars.color.text,
   fontFamily: vars.font.body,
   fontSize: vars.fontSize.md,
+  ":read-only": {
+    background: vars.color.surface,
+  },
   ":focus-visible": {
     outline: `2px solid ${vars.color.accent}`,
     outlineOffset: "2px",
