@@ -9,4 +9,3 @@ export type { CacheEntry, KeyValueStorage } from "./cache";
 export { shouldRefresh } from "./refreshPolicy";
 export { eventSlicesForView, eventWindow, EVENT_COLORS } from "./eventSlices";
 export type { EventSlicesOptions } from "./eventSlices";
-export { CalendarVisibilityStore } from "./calendarVisibility";

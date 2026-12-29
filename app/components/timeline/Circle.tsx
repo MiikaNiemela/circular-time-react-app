@@ -31,9 +31,8 @@ export interface CircleProps {
  * - A slice whose `degrees` value is ≥ 360 is rendered as a full `<circle>`
  *   element, which avoids the degenerate SVG arc case where start = end.
  * - Slices with 0 degrees are skipped.
- * - Slices without an `eventId` are rendered transparent (strokeOpacity 0) and
- *   are never focusable or clickable — they exist only to maintain the 360°
- *   ring structure.
+ * - Slices without an `eventId` are non-interactive; their opacity defaults to
+ *   0 (transparent) unless `slice.visible` is true, matching `MultiCircle`.
  * - When `onSliceClick` is provided, slices that have an `eventId` become
  *   keyboard-focusable and activatable with Enter or Space.
  * - When a slice has a `label` and spans at least 10°, the label is rendered
@@ -108,9 +107,9 @@ export function Circle({ slices, lineWidth, size = 200, onSliceClick }: CirclePr
           fill: "none",
           stroke: slice.color,
           strokeWidth: lineWidth,
-          // Gap slices (no eventId) are invisible but kept in the DOM to
-          // preserve the 360° ring geometry.
-          strokeOpacity: hasEvent ? 1 : 0,
+          // Gap slices (no eventId) are invisible unless they opt in with
+          // visible: true (e.g. decorative or time-grid slices).
+          strokeOpacity: (slice.visible ?? hasEvent) ? 1 : 0,
           ...interactiveProps,
         };
 

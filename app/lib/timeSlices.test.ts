@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { palette } from "../styles/primitives";
-import { slicesForView } from "./timeSlices";
+import { slicesForView, slicesForViewOuterRing } from "./timeSlices";
 
 // A fixed reference date: Thursday 2026-06-19, 14:30
 const REF = new Date(2026, 5, 19, 14, 30, 0); // month is 0-based
@@ -186,5 +186,14 @@ describe("slicesForView (custom sizing)", () => {
     const rings = slicesForView("day", REF, { innerLineWidth: 8, innerSize: 100 });
     expect(rings[1].lineWidth).toBe(8);
     expect(rings[1].size).toBe(100);
+  });
+});
+
+describe("slicesForViewOuterRing", () => {
+  it("returns only the outer time-grid ring so the interior stays open for streams", () => {
+    const rings = slicesForViewOuterRing("day", REF);
+    expect(rings).toHaveLength(1);
+    expect(rings[0].size).toBe(280);
+    expect(rings[0].lineWidth).toBe(20);
   });
 });

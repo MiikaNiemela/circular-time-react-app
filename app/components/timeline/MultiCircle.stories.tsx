@@ -1,8 +1,14 @@
 import { expect, fn, userEvent, within } from "storybook/test";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { MultiCircle, type MultiCircleProps, type RingConfig } from ".";
-import { slicesForView } from "../../lib/timeSlices";
-import { eventRingsForCalendars, type CalendarEvent } from "../../lib/calendarTimeline";
+import { slicesForViewOuterRing } from "../../lib/timeSlices";
+import {
+  streamRings,
+  type CalendarEvent,
+  type CalendarEventData,
+} from "../../lib/calendarTimeline";
+import { EVENT_COLORS } from "../../data/eventSlices";
+import type { Stream } from "../../data/streams";
 import { useState } from "react";
 import { EventDetail } from "../EventDetail";
 import { dayClock } from "../../lib/dayClock";
@@ -99,19 +105,19 @@ export const DayAndWeek: Story = {
     rings: [
       {
         slices: [
-          { color: "#6366f1", degrees: 120 }, // 8 h sleep
-          { color: "#f59e0b", degrees: 30 }, // 2 h morning
-          { color: "#2563eb", degrees: 135 }, // 9 h work
-          { color: "#10b981", degrees: 75 }, // 5 h free
+          { color: "#6366f1", degrees: 120, visible: true }, // 8 h sleep
+          { color: "#f59e0b", degrees: 30, visible: true }, // 2 h morning
+          { color: "#2563eb", degrees: 135, visible: true }, // 9 h work
+          { color: "#10b981", degrees: 75, visible: true }, // 5 h free
         ],
         lineWidth: 24,
         size: 240,
       },
       {
         slices: [
-          { color: "#2563eb", degrees: 180 }, // Mon–Wed worked
-          { color: "#10b981", degrees: 90 }, // Thu–Fri partial
-          { color: "#e5e7eb", degrees: 90 }, // weekend
+          { color: "#2563eb", degrees: 180, visible: true }, // Mon–Wed worked
+          { color: "#10b981", degrees: 90, visible: true }, // Thu–Fri partial
+          { color: "#e5e7eb", degrees: 90, visible: true }, // weekend
         ],
         lineWidth: 16,
         size: 160,
@@ -126,50 +132,24 @@ export const ThreeRings: Story = {
     rings: [
       {
         slices: [
-          {
-            color: "#6366f1",
-            degrees: 120,
-          },
-          {
-            color: "#2563eb",
-            degrees: 135,
-          },
-          {
-            color: "#10b981",
-            degrees: 75,
-          },
-          {
-            color: "#f59e0b",
-            degrees: 30,
-          },
+          { color: "#6366f1", degrees: 120, visible: true },
+          { color: "#2563eb", degrees: 135, visible: true },
+          { color: "#10b981", degrees: 75, visible: true },
+          { color: "#f59e0b", degrees: 30, visible: true },
         ],
-
         lineWidth: 25,
         size: 280,
       },
       {
         slices: [
-          {
-            color: "#2563eb",
-            degrees: 200,
-          },
-          {
-            color: "#e5e7eb",
-            degrees: 160,
-          },
+          { color: "#2563eb", degrees: 200, visible: true },
+          { color: "#e5e7eb", degrees: 160, visible: true },
         ],
-
         lineWidth: 26,
         size: 220,
       },
       {
-        slices: [
-          {
-            color: "#10b981",
-            degrees: 360,
-          },
-        ],
-
+        slices: [{ color: "#10b981", degrees: 360, visible: true }],
         lineWidth: 2,
         size: 155,
       },
@@ -182,7 +162,7 @@ export const SingleRing: Story = {
   args: {
     rings: [
       {
-        slices: [{ color: "#2563eb", degrees: 360 }],
+        slices: [{ color: "#2563eb", degrees: 360, visible: true }],
         lineWidth: 20,
         size: 200,
       },
@@ -214,7 +194,23 @@ export const TwoCalendars: Story = {
         start: new Date(2026, 5, 15).toISOString(),
         end: new Date(2026, 5, 22).toISOString(),
       };
-      const eventRings = eventRingsForCalendars(
+      const eventRings = streamRings(
+        [
+          {
+            id: "s-google",
+            name: "Google Calendar",
+            color: "blue",
+            visible: true,
+            calendarConnectionIds: ["google"],
+          },
+          {
+            id: "s-outlook",
+            name: "Outlook",
+            color: "teal",
+            visible: true,
+            calendarConnectionIds: ["outlook"],
+          },
+        ],
         [
           {
             calendarId: "google",
@@ -260,7 +256,7 @@ export const TwoCalendars: Story = {
         "week",
         now
       );
-      return [...slicesForView("week", now), ...eventRings];
+      return [...slicesForViewOuterRing("week", now), ...eventRings];
     })(),
   },
 };
@@ -281,8 +277,17 @@ function overnightRings(now: Date): RingConfig[] {
     end: new Date(2026, 5, 21).toISOString(),
   };
   return [
-    ...slicesForView("day", now),
-    ...eventRingsForCalendars(
+    ...slicesForViewOuterRing("day", now),
+    ...streamRings(
+      [
+        {
+          id: "s-google",
+          name: "Google Calendar",
+          color: "blue",
+          visible: true,
+          calendarConnectionIds: ["google"],
+        },
+      ],
       [{ calendarId: "google", fetchedRange, events: [OVERNIGHT_EVENT] }],
       "day",
       now
@@ -357,17 +362,17 @@ export const Responsive: Story = {
     rings: [
       {
         slices: [
-          { color: "#6366f1", degrees: 120 },
-          { color: "#2563eb", degrees: 135 },
-          { color: "#10b981", degrees: 105 },
+          { color: "#6366f1", degrees: 120, visible: true },
+          { color: "#2563eb", degrees: 135, visible: true },
+          { color: "#10b981", degrees: 105, visible: true },
         ],
         lineWidth: 24,
         size: 280,
       },
       {
         slices: [
-          { color: "#2563eb", degrees: 200 },
-          { color: "#e5e7eb", degrees: 160 },
+          { color: "#2563eb", degrees: 200, visible: true },
+          { color: "#e5e7eb", degrees: 160, visible: true },
         ],
         lineWidth: 16,
         size: 200,
@@ -382,16 +387,16 @@ export const MixedLineWidths: Story = {
     rings: [
       {
         slices: [
-          { color: "#2563eb", degrees: 270 },
-          { color: "#e5e7eb", degrees: 90 },
+          { color: "#2563eb", degrees: 270, visible: true },
+          { color: "#e5e7eb", degrees: 90, visible: true },
         ],
         lineWidth: 32,
         size: 280,
       },
       {
         slices: [
-          { color: "#dc2626", degrees: 180 },
-          { color: "#f59e0b", degrees: 180 },
+          { color: "#dc2626", degrees: 180, visible: true },
+          { color: "#f59e0b", degrees: 180, visible: true },
         ],
         lineWidth: 8,
         size: 180,
@@ -506,8 +511,21 @@ function CurrentTimePreview({ now }: { now: Date }) {
     <div style={{ background: vars.color.background, padding: 16, width: 360 }}>
       <MultiCircle
         rings={[
-          ...slicesForView("day", CLOCK_DAY),
-          ...eventRingsForCalendars(CLOCK_CALENDARS, "day", CLOCK_DAY),
+          ...slicesForViewOuterRing("day", CLOCK_DAY),
+          ...streamRings(
+            [
+              {
+                id: "s-google",
+                name: "Google Calendar",
+                color: "blue",
+                visible: true,
+                calendarConnectionIds: ["google"],
+              },
+            ],
+            CLOCK_CALENDARS,
+            "day",
+            CLOCK_DAY
+          ),
         ]}
         hand={
           clock.handDegrees !== undefined
@@ -543,5 +561,112 @@ export const CurrentTimeOtherDay: Story = {
     const label = within(canvasElement.querySelector<HTMLElement>("[data-center-label]")!);
     await expect(label.getByText("23")).toBeInTheDocument();
     await expect(canvasElement.querySelector("[data-hand]")).toBeNull();
+  },
+};
+
+const STREAM_DAY_RANGE = {
+  start: new Date(2026, 5, 23).toISOString(),
+  end: new Date(2026, 5, 24).toISOString(),
+};
+
+const COMBINED_STREAM: Stream = {
+  id: "combined",
+  name: "Work",
+  color: "blue",
+  visible: true,
+  calendarConnectionIds: ["google", "outlook"],
+};
+
+function overlapRings(count: 1 | 2 | 3): RingConfig[] {
+  const googleEvents: CalendarEvent[] = [
+    { id: "e1", calendarId: "google", title: "Deep work", start: at(9), end: at(12) },
+  ];
+  const outlookEvents: CalendarEvent[] = [];
+  if (count >= 2) {
+    outlookEvents.push({
+      id: "e2",
+      calendarId: "outlook",
+      title: "Design review",
+      start: at(10),
+      end: at(11, 30),
+    });
+  }
+  if (count >= 3) {
+    googleEvents.push({
+      id: "e3",
+      calendarId: "google",
+      title: "1:1",
+      start: at(10, 30),
+      end: at(11),
+    });
+  }
+  const calendars: CalendarEventData[] = [
+    { calendarId: "google", fetchedRange: STREAM_DAY_RANGE, events: googleEvents },
+    { calendarId: "outlook", fetchedRange: STREAM_DAY_RANGE, events: outlookEvents },
+  ];
+  return [
+    ...slicesForViewOuterRing("day", CLOCK_DAY),
+    ...streamRings([COMBINED_STREAM], calendars, "day", CLOCK_DAY),
+  ];
+}
+
+/**
+ * Overlapping events within a single stream: 1, 2, and 3 simultaneous events
+ * widen the stream's band dynamically with concentric sub-lanes — growing
+ * closer to both the outer time ring and the centre — so no event is dropped.
+ */
+export const StreamSubLanes: Story = {
+  args: { onSliceClick: fn() },
+  render: ({ onSliceClick }) => (
+    <div style={{ display: "flex", gap: "2rem", flexWrap: "wrap" }}>
+      {([1, 2, 3] as const).map((count) => (
+        <figure key={count} data-testid={`overlap-${count}`}>
+          <MultiCircle rings={overlapRings(count)} onSliceClick={onSliceClick} />
+          <figcaption>{count === 1 ? "1 event" : `${count} overlapping`}</figcaption>
+        </figure>
+      ))}
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    for (const count of [1, 2, 3] as const) {
+      const box = canvas.getByTestId(`overlap-${count}`);
+      // Outer clock ring is 1 ring; stream adds `count` sub-lane rings.
+      await expect(box.querySelectorAll("[data-ghost]")).toHaveLength(1 + count);
+      // Every overlapping event is rendered as a clickable arc; none is dropped.
+      await expect(within(box).getAllByRole("button")).toHaveLength(count);
+    }
+  },
+};
+
+/**
+ * Mixed coverage: one source in the stream fetched the day and holds an event,
+ * while the second source failed with nothing cached. The fetched event still
+ * draws, and lane 0's gaps stay unknown rather than free.
+ */
+const MIXED_COVERAGE_EVENT_RINGS = streamRings(
+  [COMBINED_STREAM],
+  [
+    {
+      calendarId: "google",
+      fetchedRange: STREAM_DAY_RANGE,
+      events: [{ id: "g1", calendarId: "google", title: "Standup", start: at(9), end: at(10) }],
+    },
+    { calendarId: "outlook", fetchedRange: null, cachedRanges: [], events: [] },
+  ],
+  "day",
+  CLOCK_DAY
+);
+
+export const StreamMixedCoverage: Story = {
+  args: {
+    rings: [...slicesForViewOuterRing("day", CLOCK_DAY), ...MIXED_COVERAGE_EVENT_RINGS],
+    onSliceClick: fn(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole("button")).toHaveLength(1);
+    const gapPaths = [...canvasElement.querySelectorAll(`path[stroke="${EVENT_COLORS.unknown}"]`)];
+    await expect(gapPaths.length).toBeGreaterThan(0);
   },
 };

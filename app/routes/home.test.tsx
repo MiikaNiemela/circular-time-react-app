@@ -7,6 +7,8 @@ import Home, { loader, serverReadWindow } from "./home";
 import { eventWindow } from "../lib/serverRefreshPolicy";
 import type { CalendarEventData } from "../lib/calendarTimeline";
 import type { FailedCalendar } from "../lib/blankState";
+import type { Stream } from "../data/streams";
+import { vars } from "../styles/theme.css";
 import { EXPECTED_DAY_LONG, EXPECTED_TIMED, eventKindCalendars } from "../lib/eventKindFixture";
 
 // buildConfig is mocked so tests can toggle isProduction without patching
@@ -15,16 +17,16 @@ vi.mock("../lib/buildConfig", () => ({ isProduction: vi.fn(() => false) }));
 
 const mocks = vi.hoisted(() => ({
   useShowTimeLapse: vi.fn(),
-  useHiddenCalendars: vi.fn(),
   getDevFixtureCalendars: vi.fn(),
+  getDevFixtureStreams: vi.fn(),
 }));
 
 vi.mock("../lib/persistentState", () => ({
   useShowTimeLapse: mocks.useShowTimeLapse,
-  useHiddenCalendars: mocks.useHiddenCalendars,
 }));
 vi.mock("../lib/devFixture", () => ({
   getDevFixtureCalendars: mocks.getDevFixtureCalendars,
+  getDevFixtureStreams: mocks.getDevFixtureStreams,
 }));
 
 // Server-only modules the loader imports dynamically. Mocking them keeps the
@@ -52,6 +54,8 @@ import { isProduction } from "../lib/buildConfig";
 interface LoaderData {
   serverCalendars: CalendarEventData[];
   failedCalendars: FailedCalendar[];
+  streams: Stream[];
+  devFixture?: boolean;
   view: string;
   ref: string;
 }
@@ -59,8 +63,26 @@ interface LoaderData {
 const DEFAULT_LOADER_DATA: LoaderData = {
   serverCalendars: [],
   failedCalendars: [],
+  streams: [],
+  devFixture: false,
   view: "day",
   ref: "2026-06-20",
+};
+
+const GOOGLE_STREAM: Stream = {
+  id: "s-google",
+  name: "Google Calendar",
+  color: "blue",
+  visible: true,
+  calendarConnectionIds: ["google"],
+};
+
+const OUTLOOK_STREAM: Stream = {
+  id: "s-outlook",
+  name: "Outlook",
+  color: "teal",
+  visible: true,
+  calendarConnectionIds: ["outlook"],
 };
 
 function SignInStub() {
@@ -96,8 +118,8 @@ const GOOGLE_EVENT = {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.useShowTimeLapse.mockReturnValue([false, vi.fn()]);
-  mocks.useHiddenCalendars.mockReturnValue([]);
   mocks.getDevFixtureCalendars.mockReturnValue([]);
+  mocks.getDevFixtureStreams.mockReturnValue([]);
   vi.mocked(isProduction).mockReturnValue(false); // dev mode by default
   serverMocks.ensureDefaultStreams.mockResolvedValue(STREAMS);
 });
@@ -117,7 +139,7 @@ describe("Home route — rendering", () => {
     // The agenda's dated title appears once the client has mounted.
     await vi.waitFor(() => {
       const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-      expect(headings).toEqual(["All day", "Calendars", expect.stringMatching(/\d/)]);
+      expect(headings).toEqual(["All day", "Streams", expect.stringMatching(/\d/)]);
     });
   });
 
@@ -135,6 +157,7 @@ describe("Home route — rendering", () => {
       ...DEFAULT_LOADER_DATA,
       serverCalendars: [{ calendarId: "google", events: [], fetchedRange: null }],
       failedCalendars: [{ calendarId: "google", reason: "reconnect-required" }],
+      streams: [GOOGLE_STREAM],
     });
     render(<HomeStub initialEntries={["/"]} />);
     expect(await screen.findByText(/Google Calendar needs to be connected again/)).toBeTruthy();
@@ -149,6 +172,7 @@ describe("Home route — rendering", () => {
       ...DEFAULT_LOADER_DATA,
       serverCalendars: [{ calendarId: "outlook", events: [], fetchedRange: null }],
       failedCalendars: [{ calendarId: "outlook", reason: "unavailable" }],
+      streams: [OUTLOOK_STREAM],
     });
     render(<HomeStub initialEntries={["/"]} />);
     expect(await screen.findByText(/Outlook could not be reached/)).toBeTruthy();
@@ -156,13 +180,17 @@ describe("Home route — rendering", () => {
   });
 
   it("says when every connected calendar is hidden", async () => {
-    mocks.useHiddenCalendars.mockReturnValue(["google"]);
     const HomeStub = makeStub({
       ...DEFAULT_LOADER_DATA,
       serverCalendars: [{ calendarId: "google", events: [GOOGLE_EVENT], fetchedRange: null }],
+      streams: [{ ...GOOGLE_STREAM, visible: false }],
     });
     render(<HomeStub initialEntries={["/"]} />);
-    expect(await screen.findByText("All your calendars are hidden.")).toBeTruthy();
+    expect(await screen.findByText(/All your streams are hidden/)).toBeTruthy();
+    // The hidden stream stays listed in the legend so it can be turned back on.
+    expect(
+      (screen.getByRole("switch", { name: "Show Google Calendar" }) as HTMLInputElement).checked
+    ).toBe(false);
   });
 
   it("says when the period simply has no events", async () => {
@@ -175,9 +203,299 @@ describe("Home route — rendering", () => {
           fetchedRange: { start: "2026-01-01", end: "2027-01-01" },
         },
       ],
+      streams: [GOOGLE_STREAM],
     });
     render(<HomeStub initialEntries={["/?ref=2026-06-20"]} />);
     expect(await screen.findByText("No events in this period.")).toBeTruthy();
+  });
+
+  it("toggles stream visibility through POST /streams without reloading calendars, and rolls back failed toggles to the confirmed state", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ ok: true }))
+      .mockResolvedValueOnce(Response.json({ error: "Failed" }, { status: 503 }));
+    const loaderSpy = vi.fn(() => ({
+      ...DEFAULT_LOADER_DATA,
+      serverCalendars: [
+        {
+          calendarId: "google",
+          connectionId: "connection-1",
+          events: [GOOGLE_EVENT],
+          fetchedRange: { start: "2026-06-20T00:00:00.000Z", end: "2026-06-21T00:00:00.000Z" },
+        },
+      ],
+      streams: [
+        { ...GOOGLE_STREAM, color: "teal" as const, calendarConnectionIds: ["connection-1"] },
+      ],
+    }));
+    const HomeStub = createRoutesStub([
+      { path: "/", Component: Home, loader: loaderSpy },
+      { path: "/sign-in", Component: SignInStub },
+      { path: "/settings", Component: () => <div>Settings</div> },
+    ]);
+    try {
+      render(<HomeStub initialEntries={["/?ref=2026-06-20"]} />);
+
+      const toggle = (await screen.findByRole("switch", {
+        name: "Show Google Calendar",
+      })) as HTMLInputElement;
+      expect(toggle.checked).toBe(true);
+      expect(loaderSpy).toHaveBeenCalledTimes(1);
+      // Viewport stays fixed at 280 even with time-lapse hidden.
+      const slice = screen.getByRole("button", { name: "Ring 1 segment 2" });
+      expect(slice.closest("svg")?.getAttribute("viewBox")).toBe("0 0 280 280");
+      expect(slice.getAttribute("stroke")).toBe(vars.streamColor.teal);
+
+      // 1st toggle succeeds: hides the stream without triggering a full calendar reload.
+      await act(async () => {
+        fireEvent.click(toggle);
+      });
+      await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/streams",
+        expect.objectContaining({
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ intent: "set-visible", streamId: "s-google", visible: false }),
+        })
+      );
+      expect(toggle.checked).toBe(false);
+      expect(screen.queryByRole("button", { name: /^Ring \d+ segment/ })).toBeNull();
+      expect(loaderSpy).toHaveBeenCalledTimes(1);
+
+      // 2nd toggle fails: reverts to the confirmed `false` state (NOT the stale initial `true`).
+      await act(async () => {
+        fireEvent.click(toggle);
+      });
+      await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(toggle.checked).toBe(false));
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("preserves an in-flight visibility toggle when a period/view change reloads pre-save loader data", async () => {
+    let persistedVisible = true;
+    let resolveToggle!: (response: Response) => void;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveToggle = (response) => {
+            if (response.ok) persistedVisible = false;
+            resolve(response);
+          };
+        })
+    );
+    const loaderSpy = vi.fn(() => ({
+      ...DEFAULT_LOADER_DATA,
+      serverCalendars: [
+        {
+          calendarId: "google",
+          connectionId: "connection-1",
+          events: [GOOGLE_EVENT],
+          fetchedRange: { start: "2026-06-20T00:00:00.000Z", end: "2026-06-21T00:00:00.000Z" },
+        },
+      ],
+      streams: [
+        { ...GOOGLE_STREAM, visible: persistedVisible, calendarConnectionIds: ["connection-1"] },
+      ],
+    }));
+    const HomeStub = createRoutesStub([
+      { path: "/", Component: Home, loader: loaderSpy },
+      { path: "/sign-in", Component: SignInStub },
+      { path: "/settings", Component: () => <div>Settings</div> },
+    ]);
+    try {
+      render(<HomeStub initialEntries={["/?ref=2026-06-20"]} />);
+
+      const toggle = (await screen.findByRole("switch", {
+        name: "Show Google Calendar",
+      })) as HTMLInputElement;
+      expect(toggle.checked).toBe(true);
+      expect(loaderSpy).toHaveBeenCalledTimes(1);
+
+      // Start hiding the stream; POST /streams stays pending.
+      fireEvent.click(toggle);
+      await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+      expect(toggle.checked).toBe(false);
+      expect(toggle.getAttribute("aria-disabled")).toBe("true");
+
+      // Change view while the POST is still in flight; loader returns stale `visible: true`.
+      const weekButton = screen.getByRole("button", { name: "Week" });
+      await act(async () => {
+        fireEvent.click(weekButton);
+      });
+      await vi.waitFor(() => expect(weekButton.getAttribute("aria-pressed")).toBe("true"));
+      expect(loaderSpy).toHaveBeenCalledTimes(2);
+
+      // The optimistic `false` value must survive the stale loader refresh.
+      expect(toggle.checked).toBe(false);
+      expect(screen.queryByRole("button", { name: /^Ring \d+ segment/ })).toBeNull();
+
+      // POST succeeds: switch stays `false` and clears its pending state without another reload.
+      await act(async () => {
+        resolveToggle(Response.json({ ok: true }));
+      });
+      await vi.waitFor(() => expect(toggle.getAttribute("aria-disabled")).toBeNull());
+      expect(toggle.checked).toBe(false);
+      expect(screen.queryByRole("button", { name: /^Ring \d+ segment/ })).toBeNull();
+      expect(loaderSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("revalidates if a navigation started before a visibility save committed is still loading", async () => {
+    let persistedVisible = true;
+    let resolveToggle!: (response: Response) => void;
+    let resolveNavLoader: (() => void) | null = null;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveToggle = (response) => {
+            if (response.ok) persistedVisible = false;
+            resolve(response);
+          };
+        })
+    );
+    let callCount = 0;
+    const loaderSpy = vi.fn(async () => {
+      callCount += 1;
+      const snapshotVisible = persistedVisible;
+      if (callCount === 2) {
+        await new Promise<void>((resolve) => {
+          resolveNavLoader = resolve;
+        });
+      }
+      return {
+        ...DEFAULT_LOADER_DATA,
+        serverCalendars: [
+          {
+            calendarId: "google",
+            connectionId: "connection-1",
+            events: [GOOGLE_EVENT],
+            fetchedRange: { start: "2026-06-20T00:00:00.000Z", end: "2026-06-21T00:00:00.000Z" },
+          },
+        ],
+        streams: [
+          { ...GOOGLE_STREAM, visible: snapshotVisible, calendarConnectionIds: ["connection-1"] },
+        ],
+      };
+    });
+    const HomeStub = createRoutesStub([
+      { path: "/", Component: Home, loader: loaderSpy },
+      { path: "/sign-in", Component: SignInStub },
+      { path: "/settings", Component: () => <div>Settings</div> },
+    ]);
+    try {
+      render(<HomeStub initialEntries={["/?ref=2026-06-20"]} />);
+
+      const toggle = (await screen.findByRole("switch", {
+        name: "Show Google Calendar",
+      })) as HTMLInputElement;
+      expect(toggle.checked).toBe(true);
+
+      // Start hiding the stream; POST /streams stays pending.
+      fireEvent.click(toggle);
+      await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+
+      // Start a navigation whose loader reads the pre-commit `visible: true` and stays in flight.
+      fireEvent.click(screen.getByRole("button", { name: "Week" }));
+      await vi.waitFor(() => expect(resolveNavLoader).not.toBeNull());
+
+      // POST commits and resolves while the stale navigation loader is still in flight.
+      await act(async () => {
+        resolveToggle(Response.json({ ok: true }));
+      });
+      // Now let the pre-commit loader finish; the triggered revalidation keeps `false`.
+      await act(async () => {
+        resolveNavLoader!();
+      });
+
+      await vi.waitFor(() => expect(toggle.getAttribute("aria-disabled")).toBeNull());
+      await vi.waitFor(() => expect(toggle.checked).toBe(false));
+      expect(screen.queryByRole("button", { name: /^Ring \d+ segment/ })).toBeNull();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("revalidates if a background revalidation started before a visibility save committed is still loading", async () => {
+    let persistedVisible = true;
+    let resolveToggle!: (response: Response) => void;
+    let resolveRevalLoader: (() => void) | null = null;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveToggle = (response) => {
+            if (response.ok) persistedVisible = false;
+            resolve(response);
+          };
+        })
+    );
+    let callCount = 0;
+    const loaderSpy = vi.fn(async () => {
+      callCount += 1;
+      const snapshotVisible = persistedVisible;
+      if (callCount === 2) {
+        await new Promise<void>((resolve) => {
+          resolveRevalLoader = resolve;
+        });
+      }
+      return {
+        ...DEFAULT_LOADER_DATA,
+        // Surface the "Try again" button so the test can trigger background revalidation.
+        serverCalendars: [
+          {
+            calendarId: "google",
+            connectionId: "connection-1",
+            events: [],
+            fetchedRange: null,
+          },
+        ],
+        failedCalendars: [{ calendarId: "google", reason: "unavailable" as const }],
+        streams: [
+          { ...GOOGLE_STREAM, visible: snapshotVisible, calendarConnectionIds: ["connection-1"] },
+        ],
+      };
+    });
+    const HomeStub = createRoutesStub([
+      { path: "/", Component: Home, loader: loaderSpy },
+      { path: "/sign-in", Component: SignInStub },
+      { path: "/settings", Component: () => <div>Settings</div> },
+    ]);
+    try {
+      render(<HomeStub initialEntries={["/?ref=2026-06-20"]} />);
+
+      const toggle = (await screen.findByRole("switch", {
+        name: "Show Google Calendar",
+      })) as HTMLInputElement;
+      expect(toggle.checked).toBe(true);
+
+      // Trigger background revalidation ("Try again") first; its loader reads stale `visible: true`.
+      const tryAgain = await screen.findByRole("button", { name: "Try again" });
+      await act(async () => {
+        fireEvent.click(tryAgain);
+      });
+      await vi.waitFor(() => expect(resolveRevalLoader).not.toBeNull());
+
+      // While that background revalidation is in flight, hide the stream and let POST commit first.
+      fireEvent.click(toggle);
+      await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        resolveToggle(Response.json({ ok: true }));
+      });
+      // Let the pre-commit revalidation resolve; follow-up revalidation keeps `false`.
+      await act(async () => {
+        resolveRevalLoader!();
+      });
+
+      await vi.waitFor(() => expect(toggle.getAttribute("aria-disabled")).toBeNull());
+      await vi.waitFor(() => expect(loaderSpy).toHaveBeenCalledTimes(3));
+      expect(toggle.checked).toBe(false);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });
 
@@ -200,6 +518,7 @@ describe("Home route — local day and current time", () => {
     ...DEFAULT_LOADER_DATA,
     ref,
     serverCalendars: [{ calendarId: "google", events: [], fetchedRange: null }],
+    streams: [GOOGLE_STREAM],
   });
 
   /** The centre label's lines once the client has mounted. */
@@ -246,24 +565,36 @@ describe("Home route — local day and current time", () => {
       id: "r1",
       calendarId: "google",
       title: "Design review",
+      color: "#ff0000",
       start: new Date(2026, 5, 23, 15).toISOString(),
       end: new Date(2026, 5, 23, 16, 30).toISOString(),
     };
     const HomeStub = makeStub({
       ...withRing(),
       serverCalendars: [{ calendarId: "google", events: [review], fetchedRange: null }],
+      streams: [{ ...GOOGLE_STREAM, color: "violet" }],
     });
     render(<HomeStub initialEntries={["/?ref=2026-06-23"]} />);
 
     const row = await screen.findByRole("button", { name: /Design review/ });
     expect(row.textContent).toContain("Up next");
+    // Agenda dot uses the stream's colour, ignoring the event's own colour.
+    expect(row.querySelector<HTMLElement>("[aria-hidden='true']")?.style.background).toBe(
+      vars.streamColor.violet
+    );
     fireEvent.click(row);
     const fromRow = screen.getByRole("dialog", { name: "Design review" });
+    expect(within(fromRow).getByTestId("event-swatch").style.background).toBe(
+      vars.streamColor.violet
+    );
     fireEvent.click(within(fromRow).getByRole("button", { name: /close/i }));
     expect(screen.queryByRole("dialog")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /Ring 1 segment 2/ }));
-    expect(screen.getByRole("dialog", { name: "Design review" })).toBeTruthy();
+    const fromSlice = screen.getByRole("dialog", { name: "Design review" });
+    expect(within(fromSlice).getByTestId("event-swatch").style.background).toBe(
+      vars.streamColor.violet
+    );
   });
 
   it("shows the day's all-day events on the arch and as chips, not on the ring", async () => {
@@ -293,7 +624,11 @@ describe("Home route — local day and current time", () => {
   it("draws the icon each provider event should get, from raw calendar data", async () => {
     at("Europe/Helsinki", "2026-06-23T05:00:00Z");
     const day = new Date(2026, 5, 23);
-    const HomeStub = makeStub({ ...withRing(), serverCalendars: await eventKindCalendars(day) });
+    const HomeStub = makeStub({
+      ...withRing(),
+      serverCalendars: await eventKindCalendars(day),
+      streams: [GOOGLE_STREAM, OUTLOOK_STREAM],
+    });
     render(<HomeStub initialEntries={["/?ref=2026-06-23"]} />);
 
     const kindLabel = { birthday: "birthday", "time-off": "time off", other: "all-day event" };
@@ -347,6 +682,7 @@ describe("Home route — hydration across a UTC-day boundary", () => {
       ...DEFAULT_LOADER_DATA,
       ref: "2026-10-03",
       serverCalendars: [{ calendarId: "google", events: [], fetchedRange: null }],
+      streams: [GOOGLE_STREAM],
     };
     const Stub = createRoutesStub([{ id: "home", path: "/", Component: Home, loader: () => data }]);
     const app = <Stub initialEntries={["/"]} hydrationData={{ loaderData: { home: data } }} />;

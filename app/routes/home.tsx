@@ -1,16 +1,23 @@
 import type { Route } from "./+types/home";
-import { useState, useMemo } from "react";
-import { Link, redirect, useLoaderData, useRevalidator, useSearchParams } from "react-router";
+import { useState, useMemo, useEffect, useRef } from "react";
+import {
+  Link,
+  redirect,
+  useLoaderData,
+  useNavigation,
+  useRevalidator,
+  useSearchParams,
+} from "react-router";
 import { MultiCircle } from "../components/timeline";
 import { SegmentedControl, type TimeView } from "../components/SegmentedControl";
 import { PeriodNavigator } from "../components/PeriodNavigator";
 import { DarkModeToggle } from "../components/DarkModeToggle";
 import { EventDetail } from "../components/EventDetail";
 import { slicesForViewOuterRing } from "../lib/timeSlices";
-import { eventRingsForCalendars } from "../lib/calendarTimeline";
-import { useHiddenCalendars, useShowTimeLapse } from "../lib/persistentState";
+import { calendarSourceId, streamRings } from "../lib/calendarTimeline";
+import { useShowTimeLapse } from "../lib/persistentState";
 import { isProduction } from "../lib/buildConfig";
-import { getDevFixtureCalendars } from "../lib/devFixture";
+import { getDevFixtureCalendars, getDevFixtureStreams } from "../lib/devFixture";
 import type { CalendarEvent, CalendarEventData } from "../lib/calendarTimeline";
 import { eventWindow } from "../lib/serverRefreshPolicy";
 import { dayClock } from "../lib/dayClock";
@@ -22,13 +29,17 @@ import type { Stream } from "../data/streams";
 import { blankState, type FailedCalendar } from "../lib/blankState";
 import { BlankStateMessage } from "../components/BlankStateMessage";
 import { TimelineLayout } from "../components/TimelineLayout";
-import { CalendarLegend, calendarLabel } from "../components/CalendarLegend";
+import { StreamLegend } from "../components/StreamLegend";
+import { calendarLabel } from "../lib/calendarLabel";
 import { DayAgenda } from "../components/DayAgenda";
 import { dayAgenda } from "../lib/dayAgenda";
 import { allDayForDay } from "../lib/allDay";
 import { CircleWithArch } from "../components/AllDayArch";
 import { AllDayList } from "../components/AllDayList";
 import { settingsLink, circleFrame, timeline, timeLapseToggle } from "./home.css";
+
+/** Stable SVG coordinate frame matching the outer time-grid ring diameter. */
+const TIMELINE_VIEWPORT_SIZE = 280;
 
 export function meta() {
   return [
@@ -99,7 +110,6 @@ export async function loader({ request }: Route.LoaderArgs) {
     failedCalendars: results.flatMap((result): FailedCalendar[] =>
       result.failure ? [{ calendarId: result.calendar.calendarId, reason: result.failure }] : []
     ),
-    // Streams are not drawn yet (M13.6 step 2); the loader already serves them.
     streams,
     devFixture: false,
     view,
@@ -111,6 +121,7 @@ export default function Home() {
   const {
     serverCalendars,
     failedCalendars,
+    streams: loaderStreams,
     devFixture,
     view: loaderView,
     ref: loaderRef,
@@ -133,33 +144,81 @@ export default function Home() {
 
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
   const [showTimeLapse, setShowTimeLapse] = useShowTimeLapse();
-  const hiddenCalendars = useHiddenCalendars();
-
-  // The server reads every connected calendar; hiding one is a browser preference.
-  const calendars = useMemo(
-    () => serverCalendars.filter((calendar) => !hiddenCalendars.includes(calendar.calendarId)),
-    [serverCalendars, hiddenCalendars]
+  const [streams, setStreams] = useState<Stream[]>(() =>
+    devFixture ? getDevFixtureStreams() : (loaderStreams ?? [])
   );
+  const [pendingVisibility, setPendingVisibility] = useState<ReadonlyMap<string, boolean>>(
+    () => new Map()
+  );
+  const [syncedSource, setSyncedSource] = useState<{
+    devFixture: boolean;
+    loaderStreams: Stream[] | undefined;
+  }>({ devFixture, loaderStreams });
+  if (
+    syncedSource.devFixture !== devFixture ||
+    (!devFixture && syncedSource.loaderStreams !== loaderStreams)
+  ) {
+    setSyncedSource({ devFixture, loaderStreams });
+    setStreams(
+      devFixture
+        ? getDevFixtureStreams()
+        : (loaderStreams ?? []).map((stream) =>
+            pendingVisibility.has(stream.id)
+              ? { ...stream, visible: pendingVisibility.get(stream.id)! }
+              : stream
+          )
+    );
+  }
+  const pendingStreamIds = useMemo(() => new Set(pendingVisibility.keys()), [pendingVisibility]);
 
   const activeCalendars = useMemo(
-    () => (devFixture ? getDevFixtureCalendars(reference, view) : calendars),
-    [devFixture, calendars, reference, view]
+    () => (devFixture ? getDevFixtureCalendars(reference, view) : serverCalendars),
+    [devFixture, serverCalendars, reference, view]
   );
+
+  const { visibleCalendars, colorByEventKey } = useMemo(() => {
+    const byId = new Map<string, CalendarEventData>();
+    for (const cal of activeCalendars) byId.set(calendarSourceId(cal), cal);
+
+    const streamColorBySource = new Map<string, string>();
+    const colors = new Map<string, string>();
+    for (const stream of streams) {
+      if (!stream.visible) continue;
+      const color = vars.streamColor[stream.color];
+      for (const sourceId of stream.calendarConnectionIds) {
+        streamColorBySource.set(sourceId, color);
+        const cal = byId.get(sourceId);
+        if (!cal) continue;
+        for (const evt of cal.events) colors.set(`${evt.calendarId}:${evt.id}`, color);
+      }
+    }
+
+    return {
+      // Carry each stream's palette token onto visible events so rings, agenda
+      // dots, and EventDetail all agree regardless of how an event is opened.
+      visibleCalendars: activeCalendars.flatMap((cal) => {
+        const streamColor = streamColorBySource.get(calendarSourceId(cal));
+        if (!streamColor) return [];
+        return [{ ...cal, events: cal.events.map((evt) => ({ ...evt, color: streamColor })) }];
+      }),
+      colorByEventKey: colors,
+    };
+  }, [activeCalendars, streams]);
 
   const clock = now ? dayClock(view, reference, now) : null;
 
   const rings = [
     ...(showTimeLapse ? slicesForViewOuterRing(view, reference) : []),
-    ...eventRingsForCalendars(activeCalendars, view, reference),
+    ...streamRings(streams, activeCalendars, view, reference),
   ];
 
   const eventById = useMemo<Map<string, CalendarEvent>>(() => {
     const map = new Map<string, CalendarEvent>();
-    for (const cal of activeCalendars) {
+    for (const cal of visibleCalendars) {
       for (const evt of cal.events) map.set(`${evt.calendarId}:${evt.id}`, evt);
     }
     return map;
-  }, [activeCalendars]);
+  }, [visibleCalendars]);
 
   function handleSliceClick(slice: { eventId?: string }) {
     if (!slice.eventId) return;
@@ -193,7 +252,7 @@ export default function Home() {
     if (view !== "day" || !now) return null;
     const day = eventWindow("day", reference);
     const isToday = day.start === eventWindow("day", now).start;
-    const events = activeCalendars.flatMap((calendar) => calendar.events);
+    const events = visibleCalendars.flatMap((calendar) => calendar.events);
     return {
       allDay: allDayForDay(events, day),
       title: new Intl.DateTimeFormat(undefined, {
@@ -201,34 +260,78 @@ export default function Home() {
         month: "long",
         day: "numeric",
       }).format(reference),
-      items: dayAgenda(events, day, isToday ? now : null),
+      items: dayAgenda(events, day, isToday ? now : null, undefined, (evt) =>
+        colorByEventKey.get(`${evt.calendarId}:${evt.id}`)
+      ),
     };
-  }, [view, now, reference, activeCalendars]);
+  }, [view, now, reference, visibleCalendars, colorByEventKey]);
 
-  // Like the agenda, the explanation depends on the browser's day and on
-  // calendars hidden in this browser, so it is built after mount.
+  // Like the agenda, the explanation depends on the browser's day, so it is
+  // built after mount.
   const blank = useMemo(
     () =>
       now
         ? blankState({
             connectedCount: serverCalendars.length,
-            visible: calendars,
+            visible: devFixture ? [] : visibleCalendars,
             failures: failedCalendars,
             window: eventWindow(view, reference),
           })
         : null,
-    [now, serverCalendars.length, calendars, failedCalendars, view, reference]
+    [now, serverCalendars.length, devFixture, visibleCalendars, failedCalendars, view, reference]
   );
   const revalidator = useRevalidator();
+  const navigation = useNavigation();
+  const loaderBusy = navigation.state !== "idle" || revalidator.state !== "idle";
+  const loaderBusyRef = useRef(loaderBusy);
+  useEffect(() => {
+    loaderBusyRef.current = loaderBusy;
+  }, [loaderBusy]);
 
-  const legendItems = activeCalendars.map((calendar) => ({
-    id: calendar.calendarId,
-    label: calendarLabel(calendar.calendarId),
-  }));
+  async function handleStreamToggle(streamId: string, visible: boolean) {
+    const previousVisible = !visible;
+    setStreams((prev) => prev.map((s) => (s.id === streamId ? { ...s, visible } : s)));
+    if (devFixture) return;
+    setPendingVisibility((prev) => {
+      const next = new Map(prev);
+      next.set(streamId, visible);
+      return next;
+    });
+    try {
+      const response = await fetch("/streams", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ intent: "set-visible", streamId, visible }),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      // Ensure the confirmed state sticks even if a loader snapshot arrived mid-flight.
+      setStreams((prev) => prev.map((s) => (s.id === streamId ? { ...s, visible } : s)));
+      if (loaderBusyRef.current) {
+        // A navigation or background revalidation started before this mutation
+        // committed may still land with pre-save visibility; revalidate once so
+        // server state wins cleanly.
+        revalidator.revalidate();
+      }
+    } catch {
+      // Revert only to the confirmed pre-toggle value (not a stale initial loader value).
+      setStreams((prev) =>
+        prev.map((s) => (s.id === streamId ? { ...s, visible: previousVisible } : s))
+      );
+    } finally {
+      setPendingVisibility((prev) => {
+        const next = new Map(prev);
+        next.delete(streamId);
+        return next;
+      });
+    }
+  }
+
+  const legendItems = streams.filter((stream) => stream.calendarConnectionIds.length > 0);
 
   const circle = (
     <MultiCircle
       rings={rings}
+      viewportSize={TIMELINE_VIEWPORT_SIZE}
       onSliceClick={handleSliceClick}
       className={timeline}
       labelFontFamily={vars.font.mono}
@@ -318,11 +421,17 @@ export default function Home() {
               ]
             : []),
           {
-            id: "calendars",
-            title: "Calendars",
+            id: "streams",
+            title: "Streams",
             content: (
               <>
-                {legendItems.length > 0 && <CalendarLegend items={legendItems} />}
+                {legendItems.length > 0 && (
+                  <StreamLegend
+                    items={legendItems}
+                    onToggle={handleStreamToggle}
+                    pendingIds={pendingStreamIds}
+                  />
+                )}
                 <label className={timeLapseToggle}>
                   <input
                     type="checkbox"
