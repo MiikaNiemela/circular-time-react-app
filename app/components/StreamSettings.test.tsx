@@ -1,7 +1,8 @@
+import { useState } from "react";
 import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { StreamSettings } from "./StreamSettings";
-import type { Stream } from "../data/streams";
+import { moveItem, type Stream } from "../data/streams";
 import { vars } from "../styles/theme.css";
 
 const STREAMS: Stream[] = [
@@ -110,6 +111,134 @@ describe("StreamSettings", () => {
     expect(sw.getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(sw);
     expect(onToggleVisible).not.toHaveBeenCalled();
+  });
+
+  it("keeps non-boundary Move buttons focusable via aria-disabled while busy", () => {
+    const onMove = vi.fn();
+    render(
+      <StreamSettings
+        streams={STREAMS}
+        calendarName={(id) => LABELS[id] ?? id}
+        onRename={vi.fn()}
+        onMove={onMove}
+        onToggleVisible={vi.fn()}
+        onDelete={vi.fn()}
+        busy
+      />
+    );
+    const topUp = screen.getByRole("button", { name: "Move up: Work" }) as HTMLButtonElement;
+    const midUp = screen.getByRole("button", { name: "Move up: Personal" }) as HTMLButtonElement;
+    const midDown = screen.getByRole("button", {
+      name: "Move down: Personal",
+    }) as HTMLButtonElement;
+    const bottomDown = screen.getByRole("button", {
+      name: "Move down: Archive",
+    }) as HTMLButtonElement;
+
+    expect(topUp.disabled).toBe(true);
+    expect(topUp.getAttribute("aria-disabled")).toBeNull();
+    expect(bottomDown.disabled).toBe(true);
+    expect(bottomDown.getAttribute("aria-disabled")).toBeNull();
+
+    expect(midUp.disabled).toBe(false);
+    expect(midUp.getAttribute("aria-disabled")).toBe("true");
+    expect(midDown.disabled).toBe(false);
+    expect(midDown.getAttribute("aria-disabled")).toBe("true");
+
+    midUp.focus();
+    expect(document.activeElement).toBe(midUp);
+    fireEvent.click(midUp);
+    fireEvent.click(midDown);
+    expect(onMove).not.toHaveBeenCalled();
+  });
+
+  it("preserves focus across mid-list reorders and shifts to the opposite Move button at boundaries", () => {
+    function StatefulList() {
+      const [streams, setStreams] = useState(STREAMS);
+      return (
+        <StreamSettings
+          streams={streams}
+          calendarName={(id) => LABELS[id] ?? id}
+          onRename={vi.fn()}
+          onMove={(id, direction) =>
+            setStreams((prev) => {
+              const idx = prev.findIndex((s) => s.id === id);
+              return idx === -1 ? prev : moveItem(prev, idx, direction);
+            })
+          }
+          onToggleVisible={vi.fn()}
+          onDelete={vi.fn()}
+        />
+      );
+    }
+
+    render(<StatefulList />);
+
+    // Move Archive (index 2 -> 1): stays focused on Move up: Archive.
+    const archiveUp = screen.getByRole("button", { name: "Move up: Archive" });
+    archiveUp.focus();
+    fireEvent.click(archiveUp);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move up: Archive" }));
+
+    // Move Archive (index 1 -> 0, top boundary): Move up is disabled, focus shifts to Move down.
+    fireEvent.click(screen.getByRole("button", { name: "Move up: Archive" }));
+    expect(
+      (screen.getByRole("button", { name: "Move up: Archive" }) as HTMLButtonElement).disabled
+    ).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move down: Archive" }));
+
+    // Move Work (now at index 1 -> 2, bottom boundary): focus shifts to Move up.
+    const workDown = screen.getByRole("button", { name: "Move down: Work" });
+    workDown.focus();
+    fireEvent.click(workDown);
+    expect(
+      (screen.getByRole("button", { name: "Move down: Work" }) as HTMLButtonElement).disabled
+    ).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move up: Work" }));
+  });
+
+  it("does not steal focus when the user tabs away during an in-flight reorder", () => {
+    let finishMove!: () => void;
+    function AsyncList() {
+      const [streams, setStreams] = useState(STREAMS);
+      const [busy, setBusy] = useState(false);
+      return (
+        <StreamSettings
+          streams={streams}
+          calendarName={(id) => LABELS[id] ?? id}
+          onRename={vi.fn()}
+          onMove={(id, direction) => {
+            setBusy(true);
+            finishMove = () => {
+              setStreams((prev) => {
+                const idx = prev.findIndex((s) => s.id === id);
+                return idx === -1 ? prev : moveItem(prev, idx, direction);
+              });
+              setBusy(false);
+            };
+          }}
+          onToggleVisible={vi.fn()}
+          onDelete={vi.fn()}
+          busy={busy}
+        />
+      );
+    }
+
+    render(<AsyncList />);
+    const personalUp = screen.getByRole("button", { name: "Move up: Personal" });
+    const personalSwitch = screen.getByRole("switch", { name: "Show Personal" });
+
+    personalUp.focus();
+    fireEvent.click(personalUp);
+    expect(personalUp.getAttribute("aria-disabled")).toBe("true");
+
+    // User tabs away to the visibility switch before the reorder completes.
+    fireEvent.blur(personalUp, { relatedTarget: personalSwitch });
+    personalSwitch.focus();
+
+    fireEvent.click(personalUp); // still busy, ignored
+    finishMove();
+    expect(document.activeElement).toBe(personalSwitch);
   });
 
   it("explains how to get a first stream when the list is empty", () => {
