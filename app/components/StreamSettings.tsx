@@ -129,8 +129,10 @@ function StreamRow({
             className={nameInput}
             value={draft}
             maxLength={MAX_STREAM_NAME}
-            disabled={busy}
-            onChange={(e) => setDraft(e.target.value)}
+            readOnly={busy}
+            onChange={(e) => {
+              if (!busy) setDraft(e.target.value);
+            }}
             aria-label={`Name for ${stream.name}`}
           />
           <button type="submit" className={saveButton} disabled={!canSave}>

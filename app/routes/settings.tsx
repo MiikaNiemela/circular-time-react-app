@@ -125,21 +125,24 @@ export default function Settings({ loaderData }: Partial<Route.ComponentProps> =
     if (streamsBusy) return false;
     setBusy(true);
     try {
-      const response = await fetch("/streams", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(change),
-      });
+      let response: Response;
+      try {
+        response = await fetch("/streams", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(change),
+        });
+      } catch {
+        alert("Unable to update streams. Try again.");
+        return false;
+      }
       if (!response.ok) {
         alert("Unable to update streams. Try again.");
         return false;
       }
       applyLocal?.();
-      void revalidator.revalidate();
+      await revalidator.revalidate();
       return true;
-    } catch {
-      alert("Unable to update streams. Try again.");
-      return false;
     } finally {
       setBusy(false);
     }
@@ -350,8 +353,26 @@ export default function Settings({ loaderData }: Partial<Route.ComponentProps> =
                               className={streamSelect}
                               aria-label={`Stream for ${provider.name}`}
                               value={assignedStream?.id ?? ""}
-                              disabled={streamsBusy}
-                              onChange={(e) => handleAssign(connection.id, e.target.value)}
+                              aria-disabled={streamsBusy || undefined}
+                              onMouseDown={(e) => {
+                                if (streamsBusy) e.preventDefault();
+                              }}
+                              onKeyDown={(e) => {
+                                if (
+                                  streamsBusy &&
+                                  (e.key === " " ||
+                                    e.key === "Enter" ||
+                                    e.key === "ArrowUp" ||
+                                    e.key === "ArrowDown" ||
+                                    e.key === "ArrowLeft" ||
+                                    e.key === "ArrowRight")
+                                ) {
+                                  e.preventDefault();
+                                }
+                              }}
+                              onChange={(e) => {
+                                if (!streamsBusy) void handleAssign(connection.id, e.target.value);
+                              }}
                             >
                               {streams.map((stream) => (
                                 <option key={stream.id} value={stream.id}>

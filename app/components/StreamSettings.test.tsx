@@ -63,6 +63,44 @@ describe("StreamSettings", () => {
     expect(onRename).toHaveBeenCalledWith("s1", "Client work");
   });
 
+  it("keeps the rename input focusable via readOnly while busy and blocks duplicate submits", () => {
+    const onRename = vi.fn();
+    function RenameHarness() {
+      const [busy, setBusy] = useState(false);
+      return (
+        <StreamSettings
+          streams={STREAMS}
+          calendarName={(id) => LABELS[id] ?? id}
+          onRename={(id, name) => {
+            onRename(id, name);
+            setBusy(true);
+          }}
+          onMove={vi.fn()}
+          onToggleVisible={vi.fn()}
+          onDelete={vi.fn()}
+          busy={busy}
+        />
+      );
+    }
+
+    render(<RenameHarness />);
+    const input = screen.getByRole("textbox", { name: "Name for Work" }) as HTMLInputElement;
+    input.focus();
+    fireEvent.change(input, { target: { value: "Client work" } });
+    fireEvent.submit(input.closest("form")!);
+
+    expect(onRename).toHaveBeenCalledTimes(1);
+    expect(input.disabled).toBe(false);
+    expect(input.readOnly).toBe(true);
+    expect(document.activeElement).toBe(input);
+
+    // Edits and duplicate Enter submits are ignored while saving.
+    fireEvent.change(input, { target: { value: "Other" } });
+    expect(input.value).toBe("Client work");
+    fireEvent.submit(input.closest("form")!);
+    expect(onRename).toHaveBeenCalledTimes(1);
+  });
+
   it("disables Move up on the first stream and Move down on the last stream", () => {
     const { onMove } = renderList();
     expect(

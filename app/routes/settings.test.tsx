@@ -270,6 +270,7 @@ describe("Settings route — streams management", () => {
     // Moving Outlook left stream-2 empty, so it now shows "No calendars" + Delete.
     const streamsList = getByRole("list", { name: "Streams" });
     await waitFor(() => expect(within(streamsList).getByText("No calendars")).toBeTruthy());
+    await waitFor(() => expect(select.getAttribute("aria-disabled")).toBeNull());
 
     // Reassigning Outlook to a new stream posts streamId: null.
     fireEvent.change(select, { target: { value: "__new__" } });
@@ -329,7 +330,7 @@ describe("Settings route — streams management", () => {
     alertSpy.mockRestore();
   });
 
-  it("keeps the stream selector disabled until loader revalidation completes after choosing New stream…", async () => {
+  it("keeps the stream selector focusable via aria-disabled until loader revalidation completes after choosing New stream…", async () => {
     let persistedStreams: Stream[] = [
       {
         id: "stream-1",
@@ -389,14 +390,18 @@ describe("Settings route — streams management", () => {
     }) as HTMLSelectElement;
     expect(select.value).toBe("stream-1");
     expect(select.disabled).toBe(false);
+    expect(select.getAttribute("aria-disabled")).toBeNull();
 
     // Choose "New stream…": POST succeeds, loader revalidation stays in flight.
+    select.focus();
     fireEvent.change(select, { target: { value: "__new__" } });
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(resolveRevalidation).not.toBeNull());
 
-    // Selector remains disabled and ignores duplicate changes until revalidation lands.
-    expect(select.disabled).toBe(true);
+    // Selector stays focusable with aria-disabled and ignores duplicate changes until revalidation lands.
+    expect(select.disabled).toBe(false);
+    expect(select.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(select);
     fireEvent.change(select, { target: { value: "__new__" } });
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
@@ -404,8 +409,9 @@ describe("Settings route — streams management", () => {
       resolveRevalidation!();
     });
 
-    await waitFor(() => expect(select.disabled).toBe(false));
+    await waitFor(() => expect(select.getAttribute("aria-disabled")).toBeNull());
     expect(select.value).toBe("stream-new");
+    expect(document.activeElement).toBe(select);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

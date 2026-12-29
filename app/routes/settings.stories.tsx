@@ -246,6 +246,7 @@ export const ManageStreams: Story = {
     });
     await userEvent.selectOptions(outlookSelect, "s-work");
     await expect(await within(list).findByText("No calendars")).toBeInTheDocument();
+    await expect(outlookSelect).toHaveFocus();
 
     // Delete the empty Personal stream.
     await userEvent.click(within(list).getByRole("button", { name: "Delete Personal" }));
