@@ -34,10 +34,9 @@ export function BlankStateMessage({ state, calendarName, onRetry }: BlankStateMe
     case "all-hidden":
       return (
         <div className={box} role="status">
-          <p className={message}>All your calendars are hidden.</p>
-          <Link to="/settings" className={action}>
-            Choose calendars to show
-          </Link>
+          <p className={message}>
+            All your streams are hidden. Turn one on in Streams to see it on the circle.
+          </p>
         </div>
       );
     case "reconnect":

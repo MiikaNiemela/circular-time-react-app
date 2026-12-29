@@ -23,7 +23,7 @@ type Story = StoryObj<typeof Circle>;
 /** A single solid ring — the degenerate full-360° case. */
 export const FullRing: Story = {
   args: {
-    slices: [{ color: "#2563eb", degrees: 360 }],
+    slices: [{ color: "#2563eb", degrees: 360, visible: true }],
     lineWidth: 20,
     size: 200,
   },
@@ -33,10 +33,10 @@ export const FullRing: Story = {
 export const Quadrants: Story = {
   args: {
     slices: [
-      { color: "#2563eb", degrees: 90 },
-      { color: "#16a34a", degrees: 90 },
-      { color: "#dc2626", degrees: 90 },
-      { color: "#d97706", degrees: 90 },
+      { color: "#2563eb", degrees: 90, visible: true },
+      { color: "#16a34a", degrees: 90, visible: true },
+      { color: "#dc2626", degrees: 90, visible: true },
+      { color: "#d97706", degrees: 90, visible: true },
     ],
     lineWidth: 20,
     size: 200,
@@ -47,8 +47,8 @@ export const Quadrants: Story = {
 export const LargeArc: Story = {
   args: {
     slices: [
-      { color: "#2563eb", degrees: 270 },
-      { color: "#e5e7eb", degrees: 90 },
+      { color: "#2563eb", degrees: 270, visible: true },
+      { color: "#e5e7eb", degrees: 90, visible: true },
     ],
     lineWidth: 20,
     size: 200,
@@ -59,8 +59,8 @@ export const LargeArc: Story = {
 export const ThinRing: Story = {
   args: {
     slices: [
-      { color: "#2563eb", degrees: 180 },
-      { color: "#dc2626", degrees: 180 },
+      { color: "#2563eb", degrees: 180, visible: true },
+      { color: "#dc2626", degrees: 180, visible: true },
     ],
     lineWidth: 4,
     size: 200,
@@ -71,10 +71,10 @@ export const ThinRing: Story = {
 export const DaySchedule: Story = {
   args: {
     slices: [
-      { color: "#6366f1", degrees: 120 }, // 8 h sleep
-      { color: "#f59e0b", degrees: 30 }, // 2 h morning
-      { color: "#2563eb", degrees: 135 }, // 9 h work
-      { color: "#10b981", degrees: 75 }, // 5 h free
+      { color: "#6366f1", degrees: 120, visible: true }, // 8 h sleep
+      { color: "#f59e0b", degrees: 30, visible: true }, // 2 h morning
+      { color: "#2563eb", degrees: 135, visible: true }, // 9 h work
+      { color: "#10b981", degrees: 75, visible: true }, // 5 h free
     ],
     lineWidth: 24,
     size: 240,

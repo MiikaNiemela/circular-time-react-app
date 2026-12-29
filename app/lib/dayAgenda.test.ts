@@ -79,7 +79,7 @@ describe("dayAgenda", () => {
     expect(items.some((i) => i.upNext)).toBe(false);
   });
 
-  it("uses the slice colour", () => {
+  it("uses the slice colour, overridden by the stream colour when provided", () => {
     const [coloured, plain] = dayAgenda(
       [event("a", at(23, 8), at(23, 9), { color: "#2563eb" }), event("b", at(23, 10), at(23, 11))],
       DAY,
@@ -87,5 +87,14 @@ describe("dayAgenda", () => {
     );
     expect(coloured.color).toBe("#2563eb");
     expect(plain.color).toBe("#f59e0b");
+
+    const [fromStream] = dayAgenda(
+      [event("a", at(23, 8), at(23, 9), { color: "#ff0000" })],
+      DAY,
+      null,
+      undefined,
+      () => "var(--stream-teal)"
+    );
+    expect(fromStream.color).toBe("var(--stream-teal)");
   });
 });

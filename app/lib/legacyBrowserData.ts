@@ -1,15 +1,16 @@
 /**
- * Earlier builds kept provider OAuth tokens and fetched events in
- * localStorage. Credentials now live only on the server, so any copies left
- * in the browser are removed.
+ * Earlier builds kept provider OAuth tokens, fetched events, and calendar
+ * visibility in localStorage. Credentials and per-account stream visibility
+ * now live on the server, so any copies left in the browser are removed.
  */
 const LEGACY_KEYS = [
   "circular-time-google-tokens",
   "circular-time-outlook-tokens",
   "circular-time-cache",
+  "circular-time-calendar-visibility",
 ] as const;
 
-/** Removes browser-held provider tokens and cached events written by earlier builds. */
+/** Removes browser-held data written by earlier builds that now lives on the server. */
 export function removeLegacyBrowserCalendarData(
   storage: Pick<Storage, "removeItem"> = localStorage
 ) {

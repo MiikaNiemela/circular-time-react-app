@@ -55,6 +55,7 @@ async function cachedEvents(
   cache: ServerEventCache,
   userId: string,
   calendarId: string,
+  connectionId: string,
   range: TimeRange
 ): Promise<CalendarEventData> {
   const windows: FetchedWindow[] = [];
@@ -66,6 +67,7 @@ async function cachedEvents(
   }
   return {
     calendarId,
+    connectionId,
     events: eventsOverlapping(mergeWindows(windows), range),
     fetchedRange: allCovered ? range : null,
     cachedRanges: windows.map((w) => w.range),
@@ -91,7 +93,12 @@ export async function readCalendar(
       const reader = new ServerCalendarCache(provider, deps.cache, userId, connection.id, deps.now);
       const events = await reader.fetchEvents(range);
       return {
-        calendar: { calendarId: connection.provider, events, fetchedRange: range },
+        calendar: {
+          calendarId: connection.provider,
+          connectionId: connection.id,
+          events,
+          fetchedRange: range,
+        },
         failure: null,
       };
     }
@@ -100,7 +107,7 @@ export async function readCalendar(
     console.warn(`failed to refresh ${connection.provider} (${failure}):`, error);
   }
   return {
-    calendar: await cachedEvents(deps.cache, userId, connection.provider, range),
+    calendar: await cachedEvents(deps.cache, userId, connection.provider, connection.id, range),
     failure,
   };
 }
